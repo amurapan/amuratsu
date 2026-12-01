@@ -41,7 +41,11 @@ class TrackingSiteCacheRepository @Inject constructor(
 
     private val categoryCache = java.util.concurrent.ConcurrentHashMap<String, CachedCategory>()
 
-    fun readCategoryCache(service: ScrobblerService, category: String): List<TrackingSiteItem>? {
+    fun readCategoryCache(
+        service: ScrobblerService,
+        category: String,
+        allowStale: Boolean = false,
+    ): List<TrackingSiteItem>? {
         val key = "${service.id}_$category"
         val cached = categoryCache[key]
             ?: readPersistedCategoryCache(service, key)
@@ -54,9 +58,7 @@ class TrackingSiteCacheRepository @Inject constructor(
                     }
                 }
             ?: return null
-        if (System.currentTimeMillis() - cached.timestamp > CATEGORY_CACHE_TTL) {
-            categoryCache.remove(key)
-            clearPersistedCategoryCache(key)
+        if (!allowStale && System.currentTimeMillis() - cached.timestamp > CATEGORY_CACHE_TTL) {
             return null
         }
         return cached.items

@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_popular_anime">Популярное аниме</string>
+    <string name="home_popular_manga">Популярная манга</string>
+    <string name="home_popular_more">Показать ещё</string>
+    <string name="home_popular_unavailable">Не удалось загрузить каталог</string>
     <string name="starter_home_title">Можно открыть сразу</string>
     <string name="starter_manga">Классическая манга</string>
     <string name="starter_books">Классические книги</string>
@@ -124,4 +128,7 @@
     <string name="source_groups_updated">Группа обновлена</string>
     <string name="source_groups_newer_schema">Файл группы от новой версии. Обновите приложение.</string>
     <string name="source_groups_confirm_domains">Замена доменов (источников: %1$d):</string>
+    <string name="popular_catalog_sources_empty">У проверенных источников этот тайтл не найден.</string>
+    <string name="popular_catalog_episode_count">Серий: %1$d</string>
+    <string name="popular_catalog_chapter_count">Глав: %1$d</string>
 </resources>

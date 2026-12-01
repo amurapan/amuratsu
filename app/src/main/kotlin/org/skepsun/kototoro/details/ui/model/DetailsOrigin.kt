@@ -31,6 +31,7 @@ sealed interface DetailsOrigin : Parcelable {
     data class TrackingItem(
         val serviceId: String,
         val remoteId: Long,
-        val url: String? = null
+        val url: String? = null,
+        val popularCatalog: Boolean = false,
     ) : DetailsOrigin
 }

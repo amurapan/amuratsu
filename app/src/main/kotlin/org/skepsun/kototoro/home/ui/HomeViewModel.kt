@@ -1,6 +1,5 @@
 package org.skepsun.kototoro.home.ui
 
-import org.skepsun.kototoro.core.parser.starter.StarterSource
 
 import android.content.Context
 import android.util.Log
@@ -12,6 +11,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
@@ -56,6 +56,9 @@ import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
 import org.skepsun.kototoro.explore.ui.model.BrowseGroupTab
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
+import org.skepsun.kototoro.home.data.PopularCatalog
+import org.skepsun.kototoro.home.data.PopularCatalogPreview
+import org.skepsun.kototoro.home.data.PopularCatalogRepository
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.history.domain.model.ContentWithHistory
 import org.skepsun.kototoro.list.domain.ListSortOrder
@@ -92,6 +95,7 @@ class HomeViewModel @Inject constructor(
     private val trackingSiteCacheRepository: TrackingSiteCacheRepository,
     @ApplicationContext private val appContext: Context,
     private val savedStateHandle: SavedStateHandle,
+    private val popularCatalogRepository: PopularCatalogRepository,
 ) : BaseViewModel() {
 
     private companion object {
@@ -107,9 +111,23 @@ class HomeViewModel @Inject constructor(
     }
 
     val onActionDone = MutableEventFlow<ReversibleAction>()
-    val starterSources = contentSourcesRepository.observeEnabledSources()
-        .map { sources -> sources.mapNotNull { it.mangaSource as? StarterSource }.sortedBy { it.ordinal } }
-        .distinctUntilChanged()
+    private val popularCatalogJobs = mutableMapOf<PopularCatalog, kotlinx.coroutines.Job>()
+    internal val popularCatalogs = MutableStateFlow(
+        PopularCatalog.entries.associateWith { PopularCatalogPreview() },
+    )
+
+    internal fun loadPopularCatalog(catalog: PopularCatalog, retry: Boolean = false) {
+        val previous = popularCatalogJobs[catalog]
+        if (previous?.isActive == true || (previous != null && !retry)) return
+        popularCatalogJobs[catalog] = launchJob {
+            if (retry) popularCatalogs.update { previews ->
+                previews + (catalog to previews.getValue(catalog).copy(loading = true, failed = false))
+            }
+            popularCatalogRepository.preview(catalog, retry).collect { preview ->
+                popularCatalogs.update { it + (catalog to preview) }
+            }
+        }
+    }
 
     // Keep the home selection independent until the user opens a shelf.
     private val selectedTabFlow = savedStateHandle.getStateFlow("home_format", "ALL")

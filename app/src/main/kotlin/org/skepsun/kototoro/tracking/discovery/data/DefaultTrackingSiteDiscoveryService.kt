@@ -1025,11 +1025,13 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
             service = service,
             remoteId = id,
             title = name,
+            altTitle = alternateTitle,
             coverUrl = cover,
             contentType = contentType ?: this.contentType,
             description = descriptionHtml,
             score = score,
             rank = rank,
+            year = year,
             tags = tags,
             authors = authors,
             staff = staff.map { person ->

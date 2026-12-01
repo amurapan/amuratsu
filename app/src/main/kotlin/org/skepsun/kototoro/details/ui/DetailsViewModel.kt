@@ -379,6 +379,7 @@ class DetailsViewModel @Inject constructor(
     private val spaceContentPolicy: SpaceContentPolicy,
     private val spaceBrowseScope: SpaceBrowseScope,
     private val categoryDisplayPreferences: FavouriteCategoryDisplayPreferences,
+    private val popularCatalogSources: org.skepsun.kototoro.home.data.PopularCatalogSources,
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
 ) : ChaptersPagesViewModel(
     settings = settings,
@@ -427,6 +428,11 @@ class DetailsViewModel @Inject constructor(
         .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
     val metadataSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     val readingSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
+    internal val catalogMatches = MutableStateFlow<List<Content>>(emptyList())
+    internal val catalogSourcesLoading = MutableStateFlow(false)
+    internal val catalogSelectedSource = MutableStateFlow<String?>(null)
+    private var catalogSourcesJob: kotlinx.coroutines.Job? = null
+    private var catalogBindingJob: kotlinx.coroutines.Job? = null
     val metadataChapterTabs = MutableStateFlow<List<DetailsChapterSourceTab>>(emptyList())
     val readingChapterTabs = MutableStateFlow<List<DetailsChapterSourceTab>>(emptyList())
     private var detailsSpaceId: SpaceId? = null
@@ -960,7 +966,9 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun maybeAutoSearchReadingSourcesForTrackingWork() {
-        if (activeExternalOrigin !is org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem) {
+        if (activeExternalOrigin !is org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem ||
+            isPopularCatalogWork
+        ) {
             return
         }
         if (!allEnabledSourcesLoaded || !isWorkDetails.value || currentObservedLocalMangaIdSnapshot() != null) {
@@ -1350,6 +1358,11 @@ class DetailsViewModel @Inject constructor(
             launchJob(Dispatchers.IO) {
                 val service = ScrobblerService.entries.firstOrNull { it.id == activeExternalOrigin.serviceId.toIntOrNull() } ?: return@launchJob
                 val cached = trackingSiteCacheRepository.readDetails(service, activeExternalOrigin.remoteId)
+                    ?.takeIf {
+                        !activeExternalOrigin.popularCatalog ||
+                            (activeExternalOrigin.url?.contains("/animes/") == true) ==
+                            (it.contentType == ContentType.VIDEO)
+                    }
                 trackingMetadataCandidates.value = mergeTrackingMetadataCandidates(
                     listOf(
                         TrackingMetadataCandidate(
@@ -1377,6 +1390,10 @@ class DetailsViewModel @Inject constructor(
                     trackingSiteCacheRepository.saveDetails(remoteDetails)
                 }
 
+                if (activeExternalOrigin.popularCatalog) {
+                    loadCatalogSources()
+                    return@launchJob
+                }
                 flowOrFallback(emptyList()) {
                     db.getTrackingSiteDao().observeLinks(service.id, activeExternalOrigin.remoteId)
                 }.collect { links ->
@@ -1391,6 +1408,56 @@ class DetailsViewModel @Inject constructor(
             }
         }
 
+    }
+
+    internal val isPopularCatalogWork: Boolean
+        get() = (activeExternalOrigin as? org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem)
+            ?.popularCatalog == true
+
+    internal fun loadCatalogSources() {
+        val details = currentTrackingMetadataDetails() ?: return
+        if (!isPopularCatalogWork || catalogSourcesJob?.isActive == true) return
+        catalogSourcesLoading.value = true
+        catalogSourcesJob = launchJob(Dispatchers.IO) {
+            try {
+                val matches = popularCatalogSources.resolve(details)
+                catalogMatches.value = matches
+                if (catalogSelectedSource.value == null) {
+                    matches.firstOrNull()?.let { bindCatalogSource(it, remember = false) }
+                }
+            } finally {
+                catalogSourcesLoading.value = false
+            }
+        }
+    }
+
+    internal fun selectCatalogSource(content: Content, onComplete: () -> Unit) {
+        bindCatalogSource(content, remember = true, onComplete)
+    }
+
+    private fun bindCatalogSource(content: Content, remember: Boolean, onComplete: (() -> Unit)? = null) {
+        val details = currentTrackingMetadataDetails() ?: return
+        if (catalogBindingJob?.isActive == true) return
+        if (catalogSelectedSource.value == content.source.name) {
+            onComplete?.invoke()
+            return
+        }
+        catalogBindingJob = launchLoadingJob(Dispatchers.IO) {
+            val target = dataRepository.storeContentAndReturn(content, replaceExisting = false)
+            if (remember) {
+                val previous = catalogMatches.value.firstOrNull { it.source.name == catalogSelectedSource.value }
+                if (previous != null) {
+                    popularCatalogSources.copyProgress(previous, content.copy(id = target.id))
+                }
+                popularCatalogSources.rememberSource(details, target)
+            }
+            catalogSelectedSource.value = target.source.name
+            activeMangaIdFlow.value = target.id
+            currentLoadIntentOverride = ContentIntent.of(target.id)
+            loadingJob.cancel()
+            loadingJob = doLoad(force = false)
+            withContext(Dispatchers.Main) { onComplete?.invoke() }
+        }
     }
 
     private fun mergeTrackingMetadataCandidates(

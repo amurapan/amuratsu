@@ -10,7 +10,11 @@ import androidx.annotation.StringRes
 import androidx.core.content.ContextCompat
 import androidx.core.text.inSpans
 import org.skepsun.kototoro.R
+import org.skepsun.kototoro.core.parser.aniliberty.AniLibertySource
+import org.skepsun.kototoro.core.parser.animevost.AnimeVostSource
+import org.skepsun.kototoro.core.parser.builtinAnimeSources
 import org.skepsun.kototoro.core.parser.external.ExternalContentSource
+import org.skepsun.kototoro.core.parser.sameband.SameBandSource
 import org.skepsun.kototoro.core.parser.starter.StarterSource
 import org.skepsun.kototoro.core.util.ext.getDisplayName
 import org.skepsun.kototoro.core.util.ext.toLocale
@@ -67,6 +71,7 @@ fun ContentSource(name: String?, fallbackContentType: ContentType?): ContentSour
     LocalVideoSource.name -> return LocalVideoSource
     TestContentSource.name -> return TestContentSource
     }
+    builtinAnimeSources.firstOrNull { it.name == name }?.let { return it }
     StarterSource.entries.firstOrNull { it.name == name }?.let { return it }
     if (name.startsWith("content:")) {
         val parts = name.substringAfter(':').splitTwoParts('/') ?: return UnknownContentSource
@@ -283,6 +288,9 @@ fun ContentSource.getTitle(context: Context): String {
         LocalVideoSource -> context.getString(R.string.domain_video) + " " + context.getString(R.string.local_storage)
         TestContentSource -> context.getString(R.string.test_parser)
         is StarterSource -> context.getString(source.titleRes)
+        AniLibertySource -> "AniLiberty"
+        AnimeVostSource -> "AnimeVost"
+        SameBandSource -> "SameBand"
         is ExternalContentSource -> source.resolveName(context)
         is org.skepsun.kototoro.core.jsonsource.JsonContentSource -> source.displayName.ifBlank { source.name }
         is org.skepsun.kototoro.core.jsonsource.JsonSourceListSource -> source.displayName.ifBlank { source.name }

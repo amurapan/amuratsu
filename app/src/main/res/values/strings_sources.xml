@@ -1,5 +1,9 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
+    <string name="home_popular_anime">Popular anime</string>
+    <string name="home_popular_manga">Popular manga</string>
+    <string name="home_popular_more">Show more</string>
+    <string name="home_popular_unavailable">Couldn’t load the catalog</string>
     <string name="starter_home_title">Ready to open</string>
     <string name="starter_manga">Classic manga</string>
     <string name="starter_books">Classic books</string>
@@ -124,4 +128,7 @@
     <string name="source_groups_updated">Group updated</string>
     <string name="source_groups_newer_schema">This group file is from a newer version. Update the app.</string>
     <string name="source_groups_confirm_domains">Domain overrides (%1$d sources):</string>
+    <string name="popular_catalog_sources_empty">No verified source found for this title.</string>
+    <string name="popular_catalog_episode_count">Episodes: %1$d</string>
+    <string name="popular_catalog_chapter_count">Chapters: %1$d</string>
 </resources>

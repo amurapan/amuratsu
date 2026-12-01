@@ -24,6 +24,8 @@ class ScrobblerContentInfo(
     val recommendations: List<RelatedWork> = emptyList(),
     val extraSections: List<RelatedSection> = emptyList(),
     val actions: List<ExternalAction> = emptyList(),
+    val alternateTitle: String? = null,
+    val year: Int? = null,
 ) {
     data class EpisodeInfo(
         val number: String,

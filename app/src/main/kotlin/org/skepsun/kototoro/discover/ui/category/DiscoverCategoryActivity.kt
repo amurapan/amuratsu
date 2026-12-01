@@ -48,6 +48,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
         val serviceName = intent.getStringExtra(AppRouter.KEY_ID) ?: return finish()
         val initialCategoryId = intent.getStringExtra(AppRouter.KEY_KIND) ?: return finish()
         val initialTitleRes = intent.getIntExtra(AppRouter.KEY_TITLE, 0)
+        val popularCatalog = intent.getBooleanExtra("popular_catalog", false)
         viewModel.initialize(serviceName, initialCategoryId)
         setComposeContent {
             val service = remember(serviceName) { ScrobblerService.entries.firstOrNull { it.name == serviceName } }
@@ -98,7 +99,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                     onLoadMore = viewModel::loadNextPage,
                     onItemClick = { item, _, _ ->
                         if (viewModel.supportsDetails(service.name)) {
-                            router.openTrackingSiteDetails(service, item.manga.id, item.manga.publicUrl)
+                            router.openTrackingSiteDetails(service, item.manga.id, item.manga.publicUrl, popularCatalog)
                         } else {
                             (item.manga.url ?: item.manga.publicUrl)?.takeIf(String::isNotBlank)?.let(router::openExternalBrowser)
                         }

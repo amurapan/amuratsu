@@ -21,7 +21,11 @@ import org.skepsun.kototoro.home.ui.compose.HomeScreen
 import org.skepsun.kototoro.home.ui.compose.homeMediaKind
 import org.skepsun.kototoro.home.ui.compose.toContentTab
 import org.skepsun.kototoro.core.ui.home.HomeMediaKind
+import org.skepsun.kototoro.core.ui.home.MediaHomePopularSection
+import org.skepsun.kototoro.core.ui.home.MediaHomePopularTitle
 import org.skepsun.kototoro.core.video.CinemaKind
+import org.skepsun.kototoro.home.data.PopularCatalog
+import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.main.ui.navigation3.TopLevelNavKey
 import org.skepsun.kototoro.local.ui.compose.ImportDialog
@@ -55,7 +59,10 @@ internal fun HomeRoute(
     val viewModel = hiltViewModel<HomeViewModel>(key = "cinema-home".takeIf { isCinema })
     val state by viewModel.summaryState.collectAsStateWithLifecycle()
     val pinnedResumeIds by viewModel.pinnedResumeIds.collectAsStateWithLifecycle()
-    val starterSources by viewModel.starterSources.collectAsStateWithLifecycle(initialValue = emptyList())
+    val popularCatalogs by viewModel.popularCatalogs.collectAsStateWithLifecycle()
+    LaunchedEffect(isCinema, isRouteVisible, viewModel) {
+        if (!isCinema && isRouteVisible) PopularCatalog.entries.forEach { viewModel.loadPopularCatalog(it) }
+    }
     val activity = LocalContext.current as? BaseComposeActivity
     var showImport by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isCinema, viewModel) {
@@ -93,8 +100,29 @@ internal fun HomeRoute(
         onUpdates = { openShelf(UpdatedNavKey) },
         onRecommendations = { openShelf(SuggestionsNavKey) },
         onManageSources = { appRouter.openSourceRepositoryCatalog(cinema = isCinema) },
-        starterSources = starterSources,
-        onOpenStarter = { appRouter.openList(it, null, null) },
+        popularSections = if (isCinema) emptyList() else popularCatalogs.map { (catalog, preview) ->
+            MediaHomePopularSection(
+                kind = if (catalog == PopularCatalog.ANIME) HomeMediaKind.ANIME else HomeMediaKind.MANGA,
+                titleKey = catalog.titleKey,
+                titles = preview.items.take(12).map {
+                    MediaHomePopularTitle(it.remoteId, it.title, it.coverUrl)
+                },
+                loading = preview.loading,
+                failed = preview.failed,
+            )
+        },
+        onOpenPopularCatalog = { kind ->
+            val catalog = kind.popularCatalog()
+            appRouter.openTrackingDiscoveryCategory(
+                ScrobblerService.SHIKIMORI, catalog.category, catalog.titleRes, popularCatalog = true,
+            )
+        },
+        onOpenPopularTitle = { kind, id ->
+            popularCatalogs[kind.popularCatalog()]?.items?.firstOrNull { it.remoteId == id }?.let {
+                appRouter.openTrackingSiteDetails(it.service, id, it.url, popularCatalog = true)
+            }
+        },
+        onRetryPopular = { viewModel.loadPopularCatalog(it.popularCatalog(), retry = true) },
         onImport = { showImport = true },
         onOpen = { navigateToDetailsWithContent(it, null) },
         onResume = { content ->
@@ -117,3 +145,6 @@ internal fun HomeRoute(
     )
     if (showImport && isRouteVisible) ImportDialog(onDismissRequest = { showImport = false })
 }
+
+private fun HomeMediaKind.popularCatalog() =
+    if (this == HomeMediaKind.ANIME) PopularCatalog.ANIME else PopularCatalog.MANGA

@@ -946,6 +946,8 @@ class ShikimoriRepository @Inject constructor(
             cover = cover,
             url = json.getString("url").toAbsoluteUrl(DOMAIN),
             descriptionHtml = json.optString("description_html", ""),
+            alternateTitle = json.getStringOrNull("russian")?.takeIf { it.isNotBlank() && it != json.optString("name") },
+            year = json.getStringOrNull("aired_on")?.substringBefore('-')?.toIntOrNull(),
             tags = tags,
             authors = roles.staff.map { it.name }.distinct(),
             staff = roles.staff,

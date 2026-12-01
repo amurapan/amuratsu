@@ -89,6 +89,9 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import coil3.request.ImageRequest
+import org.skepsun.kototoro.core.model.getTitle
+import org.skepsun.kototoro.core.ui.details.CatalogSourceDialog
+import org.skepsun.kototoro.core.ui.details.CatalogSourceOption
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.LocalMangaSource
 import org.skepsun.kototoro.core.model.appUrl
@@ -285,6 +288,7 @@ private fun DetailsScreenContent(
     val selectedSupplementalRelationItem by detailsScreenState.selectedSupplementalRelationItem
     val showMetadataSourceDialog by detailsScreenState.showMetadataSourceDialog
     val showReadingSourceDialog by detailsScreenState.showReadingSourceDialog
+    val isPopularCatalogWork = viewModel.isPopularCatalogWork
     val isModernDockCompact by detailsScreenState.isModernDockCompact
     val toolbarBottomPx by detailsScreenState.toolbarBottomPx
     val lastToolbarBottomPx by detailsScreenState.lastToolbarBottomPx
@@ -462,7 +466,7 @@ private fun DetailsScreenContent(
         viewModel.setSpaceContext(activeSpaceId)
     }
     LaunchedEffect(showReadingSourceDialog, isWorkDetails) {
-        if (showReadingSourceDialog && isWorkDetails && !readingSearchHasSearched && !readingSearchLoading) {
+        if (!isPopularCatalogWork && showReadingSourceDialog && isWorkDetails && !readingSearchHasSearched && !readingSearchLoading) {
             viewModel.searchReadingBindings()
         }
     }
@@ -2146,7 +2150,36 @@ private fun DetailsScreenContent(
                 )
             }
 
-            if (showReadingSourceDialog && isWorkActionEnabled) {
+            if (showReadingSourceDialog && isWorkActionEnabled && isPopularCatalogWork) {
+                val matches by viewModel.catalogMatches.collectAsStateWithLifecycle()
+                val loading by viewModel.catalogSourcesLoading.collectAsStateWithLifecycle()
+                val selected by viewModel.catalogSelectedSource.collectAsStateWithLifecycle()
+                CatalogSourceDialog(
+                    title = stringResource(readingSourceLabelRes),
+                    options = matches.map { match ->
+                        val count = stringResource(
+                            if (match.source.contentType == ContentType.VIDEO) R.string.popular_catalog_episode_count
+                            else R.string.popular_catalog_chapter_count,
+                            match.chapters.orEmpty().size,
+                        )
+                        CatalogSourceOption(
+                            sourceName = match.source.name,
+                            title = match.source.getTitle(context),
+                            summary = listOfNotNull(match.source.locale.takeIf(String::isNotBlank), count)
+                                .joinToString(" · "),
+                            selected = match.source.name == selected,
+                        )
+                    },
+                    loading = loading,
+                    onSelect = { sourceName ->
+                        matches.firstOrNull { it.source.name == sourceName }?.let {
+                            viewModel.selectCatalogSource(it) { detailsScreenState.setShowReadingSourceDialog(false) }
+                        }
+                    },
+                    onRefresh = viewModel::loadCatalogSources,
+                    onDismiss = { detailsScreenState.setShowReadingSourceDialog(false) },
+                )
+            } else if (showReadingSourceDialog && isWorkActionEnabled) {
                 ReadingSourceSheet(
                     currentOptions = readingSourceOptions,
                     selectedOption = readingSourceOptions.firstOrNull { it.isSelected },

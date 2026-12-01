@@ -5,6 +5,8 @@ import androidx.compose.foundation.gestures.Orientation
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyListState
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
@@ -80,15 +82,17 @@ private fun CinemaTabs(selected: CinemaKind, enabled: Boolean, onSelect: (Cinema
     }
 }
 
-data class MediaHomeStarterPack(
-    val key: String,
-    val title: String,
+data class MediaHomePopularTitle(val id: Long, val title: String, val coverUrl: String?)
+
+data class MediaHomePopularSection(
     val kind: HomeMediaKind,
-    val cinemaKind: CinemaKind? = null,
+    val titleKey: String,
+    val titles: List<MediaHomePopularTitle>,
+    val loading: Boolean,
+    val failed: Boolean,
 )
 
-/** Android and desktop render this same personal home; platform services enter through callbacks. */
-@OptIn(ExperimentalMaterial3Api::class, ExperimentalLayoutApi::class)
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun MediaHomeScreen(
     selectedKind: HomeMediaKind,
@@ -116,8 +120,11 @@ fun MediaHomeScreen(
     cinemaTab: CinemaKind = CinemaKind.MOVIE,
     onCinemaTabSelected: ((CinemaKind) -> Unit)? = null,
     onResumeAction: ((MediaHomeItem, HomeResumeAction) -> Unit)? = null,
-    starterPacks: List<MediaHomeStarterPack> = emptyList(),
-    onOpenStarterPack: (MediaHomeStarterPack) -> Unit = {},
+    popularSections: List<MediaHomePopularSection> = emptyList(),
+    onOpenPopularCatalog: (HomeMediaKind) -> Unit = {},
+    onOpenPopularTitle: (HomeMediaKind, Long) -> Unit = { _, _ -> },
+    onRetryPopular: (HomeMediaKind) -> Unit = {},
+    popularCover: @Composable (MediaHomePopularTitle, Modifier) -> Unit = { _, _ -> },
 ) {
     var showAdd by rememberSaveable { mutableStateOf(false) }
     val visibleRecent = remember(recent, selectedKind, cinemaTab) { recent.forHomeKind(selectedKind, cinemaTab) }
@@ -126,11 +133,7 @@ fun MediaHomeScreen(
         recommendations.forHomeKind(selectedKind, cinemaTab)
     }
     val hasContent = visibleRecent.isNotEmpty() || visibleUpdates.isNotEmpty() || visibleRecommendations.isNotEmpty()
-    val visibleStarterPacks = starterPacks.filter { pack ->
-        selectedKind == HomeMediaKind.ALL || (
-            pack.kind == selectedKind && (selectedKind != HomeMediaKind.CINEMA || pack.cinemaKind == cinemaTab)
-        )
-    }
+    val visiblePopularSections = popularSections.filter { selectedKind == HomeMediaKind.ALL || it.kind == selectedKind }
     val fontScale = LocalDensity.current.fontScale
     Surface(modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         BoxWithConstraints(Modifier.fillMaxSize().padding(contentPadding)) {
@@ -201,20 +204,11 @@ fun MediaHomeScreen(
                         CinemaTabs(cinemaTab, enabled, onCinemaTabSelected)
                     }
                 }
-                if (visibleStarterPacks.isNotEmpty()) {
-                    item(key = "starter-packs") {
-                        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
-                            Text(uiString("starter_home_title"), style = MaterialTheme.typography.titleLarge)
-                            FlowRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                                visibleStarterPacks.forEach { pack ->
-                                    FilledTonalButton(
-                                        onClick = { onOpenStarterPack(pack) },
-                                        enabled = enabled,
-                                        modifier = Modifier.testTag("starter-pack:${pack.key}"),
-                                    ) { Text(pack.title) }
-                                }
-                            }
-                        }
+                visiblePopularSections.forEach { section ->
+                    item(key = "popular:${section.kind.name}") {
+                        HomePopularSection(
+                            section, enabled, onOpenPopularCatalog, onOpenPopularTitle, onRetryPopular, popularCover,
+                        )
                     }
                 }
                 if (selectedKind != HomeMediaKind.ALL && onLibrary != null) {
@@ -239,7 +233,7 @@ fun MediaHomeScreen(
                             CircularProgressIndicator()
                         }
                     }
-                } else if (!hasContent && visibleStarterPacks.isEmpty()) {
+                } else if (!hasContent && visiblePopularSections.isEmpty()) {
                     item(key = "empty") {
                         HomeEmpty(selectedKind, onSearch, { showAdd = true }, onImport, enabled)
                     }
@@ -574,6 +568,54 @@ private fun HomeRecommendationsSection(
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun HomePopularSection(
+    section: MediaHomePopularSection,
+    enabled: Boolean,
+    onOpenCatalog: (HomeMediaKind) -> Unit,
+    onOpenTitle: (HomeMediaKind, Long) -> Unit,
+    onRetry: (HomeMediaKind) -> Unit,
+    cover: @Composable (MediaHomePopularTitle, Modifier) -> Unit,
+) {
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        MediaHomeHeading(
+            uiString(section.titleKey), uiString("home_popular_more"), "popular-more:${section.kind.name}",
+            { onOpenCatalog(section.kind) }, enabled,
+        )
+        if (section.titles.isNotEmpty()) {
+            val rowState = rememberLazyListState()
+            LazyRow(
+                state = rowState,
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.mouseDragScroll(rowState, Orientation.Horizontal),
+            ) {
+                items(section.titles, key = { it.id }) { title ->
+                    Surface(
+                        onClick = { onOpenTitle(section.kind, title.id) },
+                        enabled = enabled,
+                        shape = RoundedCornerShape(12.dp),
+                        color = MaterialTheme.colorScheme.surface,
+                        modifier = Modifier.width(112.dp).testTag("popular-title:${section.kind.name}:${title.id}"),
+                    ) {
+                        Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                            cover(title, Modifier.fillMaxWidth().height(154.dp).clip(RoundedCornerShape(12.dp)))
+                            Text(title.title, style = MaterialTheme.typography.labelLarge, maxLines = 2,
+                                minLines = 2, overflow = TextOverflow.Ellipsis)
+                        }
+                    }
+                }
+            }
+        } else if (section.loading) {
+            Box(Modifier.fillMaxWidth().height(154.dp), contentAlignment = Alignment.Center) {
+                CircularProgressIndicator()
+            }
+        } else if (section.failed) {
+            Text(uiString("home_popular_unavailable"), style = MaterialTheme.typography.bodyMedium)
+            TextButton(onClick = { onRetry(section.kind) }, enabled = enabled) { Text(uiString("retry")) }
         }
     }
 }

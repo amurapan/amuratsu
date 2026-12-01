@@ -56,7 +56,7 @@ On Android, five built-in collections offer eight works for offline reading and 
 
 1. Download the package for your platform from [Downloads](#downloads)
    or [build a local preview](#build).
-2. On Android, pick a collection under **Ready to open** on Home. The five collections work offline as soon as you install the app.
+2. On Android, browse **Popular anime** and **Popular manga** on Home, then choose **Show more** to open the full catalog. Open an anime title to see its available playback sources. AniLiberty, AnimeVost, and SameBand are built in and availability varies by title.
 3. To find more content, open **Extensions and repositories → Repositories** and add a catalog, then choose a source in **Packages**. On desktop, open extension management from **More**. You can also import local files.
 4. Search all formats and use **Continue** on Home to return to your saved position.
 

@@ -1,0 +1,155 @@
+package org.skepsun.kototoro.home.data
+
+import android.content.Context
+import androidx.room.withTransaction
+import dagger.hilt.android.qualifiers.ApplicationContext
+import java.util.Locale
+import javax.inject.Inject
+import javax.inject.Singleton
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.withContext
+import kotlinx.coroutines.withTimeoutOrNull
+import org.skepsun.kototoro.core.model.cinemaKind
+import org.skepsun.kototoro.core.db.MangaDatabase
+import org.skepsun.kototoro.core.model.getContentType
+import org.skepsun.kototoro.core.model.isNsfw
+import org.skepsun.kototoro.core.parser.ContentRepository
+import org.skepsun.kototoro.core.parser.aniliberty.AniLibertyRepository
+import org.skepsun.kototoro.core.parser.aniliberty.AniLibertySource
+import org.skepsun.kototoro.core.parser.animevost.AnimeVostSource
+import org.skepsun.kototoro.core.parser.builtinAnimeSources
+import org.skepsun.kototoro.core.parser.sameband.SameBandSource
+import org.skepsun.kototoro.core.parser.starter.StarterSource
+import org.skepsun.kototoro.explore.data.ContentSourcesRepository
+import org.skepsun.kototoro.explore.data.SourceAvailabilityRepository
+import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.ContentType
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
+import org.skepsun.kototoro.settings.sources.test.SourceHealthStatus
+import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails
+import org.skepsun.kototoro.tracking.discovery.domain.normalizeStrictTitleKey
+
+@Singleton
+class PopularCatalogSources @Inject constructor(
+    @ApplicationContext context: Context,
+    private val sources: ContentSourcesRepository,
+    private val availability: SourceAvailabilityRepository,
+    private val factory: ContentRepository.Factory,
+    private val aniLiberty: AniLibertyRepository,
+    private val database: MangaDatabase,
+) {
+    private val preferences = context.getSharedPreferences("popular_catalog_sources", Context.MODE_PRIVATE)
+
+    suspend fun resolve(details: TrackingSiteItemDetails): List<Content> = withContext(Dispatchers.IO) {
+        val type = details.contentType ?: return@withContext emptyList()
+        val anime = type == ContentType.VIDEO
+        val knownTitles = listOfNotNull(details.title, details.altTitle).map(String::trim)
+            .filter(String::isNotEmpty).distinct()
+        if (knownTitles.isEmpty()) return@withContext emptyList()
+        val health = availability.observeHealth().first()
+        val preferred = preferredSource(details)
+        val locale = Locale.getDefault().language
+        val eligible = sources.getEnabledSources().asSequence()
+            .filter { source ->
+                !source.isNsfw() && source !is StarterSource &&
+                    (source in builtinAnimeSources || health[source.name]?.status == SourceHealthStatus.VERIFIED)
+            }
+            .filter { source ->
+                val sourceType = source.getContentType()
+                if (anime) sourceType == ContentType.VIDEO else sourceType in setOf(
+                    ContentType.MANGA, ContentType.MANHUA, ContentType.MANHWA, ContentType.ONE_SHOT,
+                )
+            }
+            .distinctBy { it.name }
+            .sortedWith(compareByDescending<org.skepsun.kototoro.parsers.model.ContentSource> { it.name == preferred }
+                .thenByDescending { it.locale.substringBefore('-') == locale }
+                .thenByDescending { it in builtinAnimeSources }
+                .thenByDescending { health[it.name]?.latest?.checkedAt ?: 0 })
+            .take(5)
+            .toList()
+
+        coroutineScope {
+            eligible.map { source ->
+                async {
+                    withTimeoutOrNull(9_000) {
+                        runCatchingCancellable {
+                            if (source == AniLibertySource) {
+                                aniLiberty.findRelease(details.remoteId, knownTitles)
+                            } else {
+                                findMatch(factory.create(source), knownTitles, details.year)
+                            }
+                        }.getOrNull()
+                    }
+                }
+            }.awaitAll().filterNotNull()
+        }
+    }
+
+    fun preferredSource(details: TrackingSiteItemDetails): String? =
+        preferences.getString(preferenceKey(details), null)
+
+    fun rememberSource(details: TrackingSiteItemDetails, source: Content) {
+        preferences.edit().putString(preferenceKey(details), source.source.name).apply()
+    }
+
+    suspend fun copyProgress(previous: Content, target: Content) {
+        val chapters = target.chapters.orEmpty()
+        if (previous.id == target.id || chapters.isEmpty()) return
+        val history = database.getHistoryDao()
+        database.withTransaction {
+            if (history.findIncludingDeleted(target.id) != null) return@withTransaction
+            val old = history.find(previous.id) ?: return@withTransaction
+            val original = previous.chapters.orEmpty().firstOrNull { it.id == old.chapterId }
+                ?: return@withTransaction
+            val title = original.title?.let(::normalizeStrictTitleKey)?.takeIf(String::isNotEmpty)
+                ?: return@withTransaction
+            val match = chapters.singleOrNull {
+                it.number == original.number && it.volume == original.volume &&
+                    it.title?.let(::normalizeStrictTitleKey) == title
+            } ?: return@withTransaction
+            history.upsert(
+                old.copy(
+                    mangaId = target.id,
+                    chapterId = match.id,
+                    page = 0,
+                    scroll = 0f,
+                    percent = chapters.indexOf(match).toFloat() / chapters.size,
+                    updatedAt = System.currentTimeMillis(),
+                    chaptersCount = chapters.size,
+                    parentChapterId = null,
+                    furthestChapterId = match.id,
+                ),
+            )
+        }
+    }
+
+    private fun preferenceKey(details: TrackingSiteItemDetails) =
+        "${details.service.id}:${details.contentType}:${details.remoteId}"
+
+    private suspend fun findMatch(repository: ContentRepository, titles: List<String>, year: Int?): Content? {
+        if (!repository.filterCapabilities.isSearchSupported) return null
+        val titleKeys = titles.mapTo(HashSet(), ::normalizeStrictTitleKey).filterTo(HashSet(), String::isNotEmpty)
+        val matches = linkedMapOf<Long, Content>()
+        val hasReleaseYear = repository.source == AnimeVostSource || repository.source == SameBandSource
+        val queries = if (hasReleaseYear) titles.asReversed() else titles
+        for (title in queries.take(2)) {
+            val results = runCatchingCancellable { repository.getList(0, null, ContentListFilter(query = title)) }
+                .getOrDefault(emptyList())
+            for (result in results) {
+                if (result.cinemaKind() != null) continue
+                if (hasReleaseYear && year != null && result.sourceData?.toIntOrNull() != year) continue
+                if ((result.altTitles + result.title).any { normalizeStrictTitleKey(it) in titleKeys }) {
+                    matches[result.id] = result
+                }
+            }
+            if (hasReleaseYear && year != null && matches.isNotEmpty()) break
+        }
+        val match = matches.values.singleOrNull() ?: return null
+        return repository.getDetails(match).takeIf { !it.chapters.isNullOrEmpty() }
+    }
+}
