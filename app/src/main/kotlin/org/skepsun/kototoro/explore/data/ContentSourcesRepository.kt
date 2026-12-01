@@ -1,7 +1,7 @@
 package org.skepsun.kototoro.explore.data
 
 import org.skepsun.kototoro.core.parser.starter.StarterSource
-import org.skepsun.kototoro.core.parser.builtinAnimeSources
+import org.skepsun.kototoro.core.parser.builtinCatalogSources
 
 import android.content.BroadcastReceiver
 import android.content.Context
@@ -184,7 +184,7 @@ class ContentSourcesRepository @Inject constructor(
         get() {
             val set = LinkedHashSet<ContentSource>()
             set.addAll(StarterSource.entries)
-            set.addAll(builtinAnimeSources)
+            set.addAll(builtinCatalogSources)
             org.skepsun.kototoro.core.extensions.GlobalExtensionManager.contentSources.value.forEach { set.add(it) }
             org.skepsun.kototoro.core.extensions.GlobalExtensionManager.mangaSources.value.forEach {
                 set.add(cachedKotatsuSources.getOrPut(it.name) { org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource(it) })
@@ -1274,7 +1274,7 @@ class ContentSourcesRepository @Inject constructor(
                 source = x.name,
                 // A parser marked broken starts disabled even under "all sources enabled"; the user can enable it in
                 // extension management. Group locks still win.
-                isEnabled = locks[x.name] ?: (x in builtinAnimeSources || x is StarterSource ||
+                isEnabled = locks[x.name] ?: (x in builtinCatalogSources || x is StarterSource ||
                     (isAllEnabled && !x.isBroken)),
                 sortKey = ++maxSortKey,
                 addedIn = BuildConfig.VERSION_CODE,

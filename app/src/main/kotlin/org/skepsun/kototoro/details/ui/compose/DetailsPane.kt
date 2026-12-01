@@ -96,6 +96,7 @@ internal fun DetailsPaneContent(
     isModernDetailsDockEnabled: Boolean,
     isModernDockCompact: Boolean,
     hidePrimaryReadDock: Boolean = false,
+    catalogRequiresSource: Boolean = false,
     onSelectedTabIdChange: (Int) -> Unit,
     onActionClick: (DetailsAction) -> Unit,
     modifier: Modifier = Modifier,
@@ -176,6 +177,7 @@ internal fun DetailsPaneContent(
             branches = branches,
             isLoading = isLoading,
             hidePrimaryReadDock = hidePrimaryReadDock,
+            catalogRequiresSource = catalogRequiresSource,
             onActionClick = onActionClick,
         )
     }

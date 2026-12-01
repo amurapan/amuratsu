@@ -400,6 +400,7 @@ class ShikimoriRepository @Inject constructor(
         kind: String? = null,
         page: Int = 1,
         limit: Int = 20,
+        season: String? = null,
     ): List<ScrobblerContent> {
         val url = BASE_URL.toHttpUrl().newBuilder()
             .addPathSegment("api")
@@ -411,6 +412,7 @@ class ShikimoriRepository @Inject constructor(
             .apply {
                 if (status != null) addEncodedQueryParameter("status", status)
                 if (kind != null) addEncodedQueryParameter("kind", kind)
+                if (season != null) addQueryParameter("season", season)
             }
             .build()
         val request = Request.Builder().url(url).get().build()

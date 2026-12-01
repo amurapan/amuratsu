@@ -27,6 +27,7 @@ fun CatalogSourceDialog(
     title: String,
     options: List<CatalogSourceOption>,
     loading: Boolean,
+    hasSources: Boolean,
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
@@ -39,7 +40,7 @@ fun CatalogSourceDialog(
                 if (loading) {
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 } else if (options.isEmpty()) {
-                    Text(uiString("popular_catalog_sources_empty"))
+                    Text(uiString(if (hasSources) "popular_catalog_sources_empty" else "popular_catalog_no_sources"))
                 }
                 options.forEach { option ->
                     Row(

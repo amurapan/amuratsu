@@ -3,6 +3,8 @@ package org.skepsun.kototoro.main.ui.navigation3
 import org.skepsun.kototoro.core.nav.PendingContentListNavigation
 import org.skepsun.kototoro.core.nav.PendingDetailsNavigation
 import org.skepsun.kototoro.details.ui.model.DetailsOrigin
+import org.skepsun.kototoro.home.data.catalogLibraryId
+import org.skepsun.kototoro.home.data.catalogLibraryOrigin
 import org.skepsun.kototoro.parsers.model.Content
 import org.skepsun.kototoro.parsers.model.ContentListFilter
 import org.skepsun.kototoro.parsers.model.ContentSource
@@ -42,6 +44,10 @@ class MainStateNavigator(
         content: Content,
         sharedElementKey: String?,
     ) {
+        catalogLibraryOrigin(content.id)?.let { origin ->
+            openDetails(origin, sharedElementKey)
+            return
+        }
         onDetailsTransitionRequested()
         mainNavState.push(DetailsNavKey(mangaId = content.id))
         PendingDetailsNavigation.set(content, sharedElementKey)
@@ -79,9 +85,8 @@ class MainStateNavigator(
 private fun DetailsOrigin.toDetailsNavKey(): DetailsNavKey = when (this) {
     is DetailsOrigin.LocalMangaId -> DetailsNavKey(mangaId = mangaId)
     is DetailsOrigin.LocalMangaContent -> DetailsNavKey(mangaId = manga.id)
-    is DetailsOrigin.TrackingEntity,
-    is DetailsOrigin.TrackingItem,
-    -> DetailsNavKey()
+    is DetailsOrigin.TrackingItem -> DetailsNavKey(mangaId = catalogLibraryId())
+    is DetailsOrigin.TrackingEntity -> DetailsNavKey()
 }
 
 /**
@@ -95,4 +100,5 @@ private fun DetailsOrigin.toDetailsNavKey(): DetailsNavKey = when (this) {
  * fresh ViewModels are created. Tracking origins carry no navigable identity, so
  * they resolve to null (unrecoverable after the payload is lost).
  */
-internal fun DetailsNavKey.toDetailsOriginOrNull(): DetailsOrigin? = mangaId?.let(DetailsOrigin::LocalMangaId)
+internal fun DetailsNavKey.toDetailsOriginOrNull(): DetailsOrigin? =
+    mangaId?.let { catalogLibraryOrigin(it) ?: DetailsOrigin.LocalMangaId(it) }

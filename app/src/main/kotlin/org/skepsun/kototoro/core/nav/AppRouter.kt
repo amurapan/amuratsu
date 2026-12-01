@@ -267,7 +267,7 @@ class AppRouter(
 
     fun openDetails(manga: Content, anchor: View? = null) {
         val context = contextOrNull() ?: return
-        val intent = detailsIntent(context, DetailsOrigin.LocalMangaContent(ParcelableContent(manga)))
+        val intent = detailsIntent(context, manga)
         startActivity(intent, null)
     }
 
@@ -287,7 +287,8 @@ class AppRouter(
     }
 
     fun openDetails(mangaId: Long) {
-        startActivity(detailsIntent(contextOrNull() ?: return, DetailsOrigin.LocalMangaId(mangaId)))
+        val origin = org.skepsun.kototoro.home.data.catalogLibraryOrigin(mangaId) ?: DetailsOrigin.LocalMangaId(mangaId)
+        startActivity(detailsIntent(contextOrNull() ?: return, origin))
     }
 
     fun openDetails(link: Uri) {
@@ -1433,7 +1434,11 @@ class AppRouter(
         fun detailsIntent(context: Context, origin: DetailsOrigin) = Intent(context, DetailsActivity::class.java)
             .putExtra(KEY_DETAILS_ORIGIN, origin)
 
-        fun detailsIntent(context: Context, content: org.skepsun.kototoro.parsers.model.Content) = detailsIntent(context, org.skepsun.kototoro.details.ui.model.DetailsOrigin.LocalMangaContent(org.skepsun.kototoro.core.model.parcelable.ParcelableContent(content)))
+        fun detailsIntent(context: Context, content: Content) = detailsIntent(
+            context,
+            org.skepsun.kototoro.home.data.catalogLibraryOrigin(content.id)
+                ?: DetailsOrigin.LocalMangaContent(ParcelableContent(content)),
+        )
 
         fun listIntent(context: Context, source: ContentSource, filter: ContentListFilter?, sortOrder: SortOrder?): Intent =
             Intent(context, ContentListActivity::class.java)

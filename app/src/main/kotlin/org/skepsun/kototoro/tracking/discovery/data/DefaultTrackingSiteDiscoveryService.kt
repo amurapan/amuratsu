@@ -916,6 +916,13 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         val page = catalog.page + 1
         val limit = 20
         val order = catalog.trackingSortKey
+        val year = catalog.listFilter?.year?.takeIf { it > 0 }?.toString()
+        val status = when (catalog.listFilter?.states?.singleOrNull()) {
+            org.skepsun.kototoro.parsers.model.ContentState.ONGOING -> "ongoing"
+            org.skepsun.kototoro.parsers.model.ContentState.FINISHED -> "released"
+            org.skepsun.kototoro.parsers.model.ContentState.UPCOMING -> "anons"
+            else -> null
+        }
 
         if (category == "shiki_seasonal") {
             val date = trackingCalendarDate(catalog.calendarDateMillis) ?: LocalDate.now()
@@ -929,12 +936,16 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
         }
 
         return when (category) {
-            "shiki_anime_ranked" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_anime_popular" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", page = page, limit = limit)
+            "shiki_anime_ranked", "shiki_anime_popular" -> shikimoriRepository.getAnimeList(
+                order = order ?: if (category.endsWith("_ranked")) "ranked" else "popularity",
+                status = status, season = year, page = page, limit = limit,
+            )
             "shiki_anime_ongoing" -> shikimoriRepository.getAnimeList(order = order ?: "ranked", status = "ongoing", page = page, limit = limit)
             "shiki_anime_anons" -> shikimoriRepository.getAnimeList(order = order ?: "popularity", status = "anons", page = page, limit = limit)
-            "shiki_manga_ranked" -> shikimoriRepository.getMangaList(order = order ?: "ranked", page = page, limit = limit)
-            "shiki_manga_popular" -> shikimoriRepository.getMangaList(order = order ?: "popularity", page = page, limit = limit)
+            "shiki_manga_ranked", "shiki_manga_popular" -> shikimoriRepository.getMangaList(
+                order = order ?: if (category.endsWith("_ranked")) "ranked" else "popularity",
+                status = status, season = year, page = page, limit = limit,
+            )
             else -> emptyList()
         }.map { it.toTrackingListItem(ScrobblerService.SHIKIMORI) }
     }

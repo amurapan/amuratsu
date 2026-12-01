@@ -146,8 +146,15 @@ internal fun DetailsPaneActionsRow(
     branches: List<ContentBranch>,
     isLoading: Boolean,
     hidePrimaryReadDock: Boolean = false,
+    catalogRequiresSource: Boolean = false,
     onActionClick: (DetailsAction) -> Unit,
 ) {
+    val readActionLabel = if (catalogRequiresSource) {
+        stringResource(R.string.details_catalog_choose_source)
+    } else {
+        resolveReadActionLabel(contentType = contentType, historyInfo = historyInfo, isLoading = isLoading)
+    }
+    val canOpenReadAction = !isLoading && (historyInfo.isValid || catalogRequiresSource)
     val isChapterSearchVisible = detailsPaneState.isChapterSearchVisible
     val chapterSelectionState = detailsPaneState.chapterSelectionState
     val paneOpacityProgress = easedOpacityProgress(sheetExpansionProgress)
@@ -521,16 +528,12 @@ internal fun DetailsPaneActionsRow(
                                         modifier = Modifier.weight(1f),
                                         modernStyle = isModernDockEnabled,
                                         compact = compactModernDock,
-                                        readLabel = resolveReadActionLabel(
-                                            contentType = contentType,
-                                            historyInfo = historyInfo,
-                                            isLoading = isLoading,
-                                        ),
+                                        readLabel = readActionLabel,
                                         contentType = contentType,
                                         branches = branches,
                                         historyInfo = historyInfo,
                                         isDownloadAvailable = historyInfo.canDownload,
-                                        isEnabled = !isLoading && historyInfo.isValid,
+                                        isEnabled = canOpenReadAction,
                                         isMergeRepeatedChapters = isMergeRepeatedChapters,
                                         showMergeRepeatedChapters = showMergeRepeatedChapters,
                                         onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
@@ -573,16 +576,12 @@ internal fun DetailsPaneActionsRow(
                                         modifier = Modifier.weight(1f),
                                         modernStyle = isModernDockEnabled,
                                         compact = compactModernDock,
-                                        readLabel = resolveReadActionLabel(
-                                            contentType = contentType,
-                                            historyInfo = historyInfo,
-                                            isLoading = isLoading,
-                                        ),
+                                        readLabel = readActionLabel,
                                         contentType = contentType,
                                         branches = branches,
                                         historyInfo = historyInfo,
                                         isDownloadAvailable = historyInfo.canDownload,
-                                        isEnabled = !isLoading && historyInfo.isValid,
+                                        isEnabled = canOpenReadAction,
                                         isMergeRepeatedChapters = isMergeRepeatedChapters,
                                         showMergeRepeatedChapters = showMergeRepeatedChapters,
                                         onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,
@@ -643,16 +642,12 @@ internal fun DetailsPaneActionsRow(
                                         modifier = Modifier.weight(1f),
                                         modernStyle = isModernDockEnabled,
                                         compact = compactModernDock,
-                                        readLabel = resolveReadActionLabel(
-                                            contentType = contentType,
-                                            historyInfo = historyInfo,
-                                            isLoading = isLoading,
-                                        ),
+                                        readLabel = readActionLabel,
                                         contentType = contentType,
                                         branches = branches,
                                         historyInfo = historyInfo,
                                         isDownloadAvailable = historyInfo.canDownload,
-                                        isEnabled = !isLoading && historyInfo.isValid,
+                                        isEnabled = canOpenReadAction,
                                         isMergeRepeatedChapters = isMergeRepeatedChapters,
                                         showMergeRepeatedChapters = showMergeRepeatedChapters,
                                         onToggleMergeRepeatedChapters = onToggleMergeRepeatedChapters,

@@ -48,6 +48,8 @@ import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.details.ui.model.LinkedTrackingItemUiModel
+import org.skepsun.kototoro.home.data.catalogLibraryId
+import org.skepsun.kototoro.home.data.catalogLibrarySource
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
 import org.skepsun.kototoro.tracker.domain.TrackingRepository
 import org.skepsun.kototoro.core.model.ContentSource
@@ -397,6 +399,7 @@ class DetailsViewModel @Inject constructor(
     val activeExternalOrigin = savedStateHandle.get<org.skepsun.kototoro.details.ui.model.DetailsOrigin>(
         org.skepsun.kototoro.core.nav.AppRouter.KEY_DETAILS_ORIGIN,
     ) ?: org.skepsun.kototoro.core.nav.PendingDetailsNavigation.consume()
+    private val catalogFavouriteId = (activeExternalOrigin as? DetailsOrigin.TrackingItem)?.catalogLibraryId()
     private val isTemporaryReadOnly = savedStateHandle.get<Boolean>(
         org.skepsun.kototoro.core.nav.AppRouter.KEY_TEMPORARY_DETAILS,
     ) == true
@@ -429,6 +432,7 @@ class DetailsViewModel @Inject constructor(
     val metadataSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     val readingSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     internal val catalogMatches = MutableStateFlow<List<Content>>(emptyList())
+    internal val catalogHasSources = MutableStateFlow(true)
     internal val catalogSourcesLoading = MutableStateFlow(false)
     internal val catalogSelectedSource = MutableStateFlow<String?>(null)
     private var catalogSourcesJob: kotlinx.coroutines.Job? = null
@@ -1378,6 +1382,12 @@ class DetailsViewModel @Inject constructor(
                     baseLoadedDetails = ContentDetails(trackingDetailsToSyntheticContent(cached))
                     syncDisplayedState()
                 }
+                if (mangaDetails.value == null && catalogFavouriteId != null) {
+                    dataRepository.findContentById(catalogFavouriteId, withChapters = false)?.let {
+                        baseLoadedDetails = ContentDetails(it)
+                        syncDisplayedState()
+                    }
+                }
 
                 val remoteDetails = try { trackingSiteDiscoveryService.getDetails(service, activeExternalOrigin.remoteId, activeExternalOrigin.url) } catch (e: Exception) { null }
                 if (remoteDetails != null) {
@@ -1420,7 +1430,8 @@ class DetailsViewModel @Inject constructor(
         catalogSourcesLoading.value = true
         catalogSourcesJob = launchJob(Dispatchers.IO) {
             try {
-                val matches = popularCatalogSources.resolve(details)
+                val (matches, hasSources) = popularCatalogSources.resolve(details)
+                catalogHasSources.value = hasSources
                 catalogMatches.value = matches
                 if (catalogSelectedSource.value == null) {
                     matches.firstOrNull()?.let { bindCatalogSource(it, remember = false) }
@@ -2347,10 +2358,11 @@ class DetailsViewModel @Inject constructor(
 
     @OptIn(kotlinx.coroutines.ExperimentalCoroutinesApi::class)
     val favouriteCategories = currentObservedLocalMangaId.flatMapLatest { mangaId ->
-        if (mangaId == null) {
-            flowOf(emptySet())
-        } else {
-            flowOrFallback(emptySet()) { interactor.observeFavourite(mangaId) }
+        val canonical = catalogFavouriteId
+        val current = mangaId?.let { flowOrFallback(emptySet()) { interactor.observeFavourite(it) } }
+        if (canonical == null) current ?: flowOf(emptySet()) else {
+            val catalog = flowOrFallback(emptySet()) { interactor.observeFavourite(canonical) }
+            if (current == null) catalog else combine(catalog, current) { saved, legacy -> saved + legacy }
         }
     }
         .withErrorHandling()
@@ -3885,6 +3897,22 @@ class DetailsViewModel @Inject constructor(
     fun setFavouriteCategory(categoryId: Long, isChecked: Boolean) {
         launchJob(Dispatchers.Default) {
             val content = getContentOrNull() ?: return@launchJob
+            val canonical = catalogFavouriteId
+            val source = canonical?.let(::catalogLibrarySource)
+            if (canonical != null && source != null) {
+                if (isChecked) {
+                    val metadata = currentTrackingMetadataDetails()?.let(::trackingDetailsToSyntheticContent) ?: content
+                    favouritesRepository.addToCategory(
+                        categoryId,
+                        listOf(metadata.copy(id = canonical, source = source, chapters = null)),
+                    )
+                } else {
+                    favouritesRepository.removeFromCategory(
+                        categoryId, listOfNotNull(canonical, currentObservedLocalMangaIdSnapshot()).distinct(),
+                    )
+                }
+                return@launchJob
+            }
             if (isChecked) {
                 favouritesRepository.addToCategory(categoryId, listOf(content))
             } else {

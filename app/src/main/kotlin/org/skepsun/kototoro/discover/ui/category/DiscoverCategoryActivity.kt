@@ -11,6 +11,7 @@ import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.DatePicker
 import androidx.compose.material3.DatePickerDialog
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilledTonalButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.RadioButton
 import androidx.compose.material3.Scaffold
@@ -22,6 +23,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import dagger.hilt.android.AndroidEntryPoint
 import org.skepsun.kototoro.R
@@ -31,7 +33,9 @@ import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.ui.adaptive.tvIconButtonRing
 import org.skepsun.kototoro.core.ui.buttons.IconButton
+import org.skepsun.kototoro.core.ui.search.CatalogFilterSheet
 import org.skepsun.kototoro.filter.ui.FilterCoordinator
+import org.skepsun.kototoro.parsers.model.ContentState
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.isTrackingDateDrivenCategory
 
@@ -49,23 +53,30 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
         val initialCategoryId = intent.getStringExtra(AppRouter.KEY_KIND) ?: return finish()
         val initialTitleRes = intent.getIntExtra(AppRouter.KEY_TITLE, 0)
         val popularCatalog = intent.getBooleanExtra("popular_catalog", false)
-        viewModel.initialize(serviceName, initialCategoryId)
+        viewModel.initialize(serviceName, initialCategoryId, popularCatalog)
         setComposeContent {
             val service = remember(serviceName) { ScrobblerService.entries.firstOrNull { it.name == serviceName } }
                 ?: return@setComposeContent
             val items by viewModel.content.collectAsStateWithLifecycle(emptyList())
             val loading by viewModel.isLoading.collectAsStateWithLifecycle(false)
             val selectedDate by viewModel.selectedCalendarDateMillis.collectAsStateWithLifecycle()
+            val filters by viewModel.catalogFilters.collectAsStateWithLifecycle()
             var categoryId by remember { mutableStateOf(initialCategoryId) }
             var titleRes by remember { mutableStateOf(initialTitleRes) }
             var showSort by remember { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
+            var showCatalogFilters by remember { mutableStateOf(false) }
             val sortOptions = viewModel.getCurrentSortOptions()
 
             Scaffold(
                 topBar = {
                     TopAppBar(
-                        title = { Text(if (titleRes != 0) getString(titleRes) else getString(R.string.app_name)) },
+                        title = {
+                            Text(
+                                if (titleRes != 0) getString(titleRes) else getString(R.string.app_name),
+                                maxLines = 1, overflow = TextOverflow.Ellipsis,
+                            )
+                        },
                         navigationIcon = {
                             IconButton(onClick = ::finishAfterTransition, modifier = Modifier.tvIconButtonRing()) {
                                 Icon(Icons.AutoMirrored.Outlined.ArrowBack, contentDescription = null)
@@ -77,7 +88,11 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                                     Icon(Icons.Outlined.Sort, contentDescription = getString(R.string.sort_by))
                                 }
                             }
-                            if (!isTrackingDateDrivenCategory(categoryId)) {
+                            if (popularCatalog) {
+                                FilledTonalButton(onClick = { showCatalogFilters = true }) {
+                                    Text(getString(if (filters.isNotEmpty()) R.string.catalog_filter_applied else R.string.filter))
+                                }
+                            } else if (!isTrackingDateDrivenCategory(categoryId)) {
                                 IconButton(
                                     onClick = { router.showFilterSheet() },
                                     modifier = Modifier.tvIconButtonRing(),
@@ -108,6 +123,21 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                     onTodayClick = viewModel::selectToday,
                     onDayClick = viewModel::applyDayFilter,
                     modifier = Modifier.padding(padding),
+                )
+            }
+            if (showCatalogFilters) {
+                val statuses = listOf(null, ContentState.ONGOING, ContentState.FINISHED, ContentState.UPCOMING)
+                CatalogFilterSheet(
+                    statusLabels = listOf(R.string.all, R.string.catalog_status_ongoing,
+                        R.string.catalog_status_finished, R.string.catalog_status_upcoming).map(::getString),
+                    initialStatusIndex = statuses.indexOf(filters.states.singleOrNull()).coerceAtLeast(0),
+                    initialYear = filters.year.takeIf { it > 0 },
+                    validYears = 1900..(java.time.LocalDate.now().year + 5),
+                    onApply = { index, year ->
+                        viewModel.applyCatalogFilters(statuses[index], year)
+                        showCatalogFilters = false
+                    },
+                    onDismiss = { showCatalogFilters = false },
                 )
             }
             if (showSort) {

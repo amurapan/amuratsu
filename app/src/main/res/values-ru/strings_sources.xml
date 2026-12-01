@@ -128,7 +128,13 @@
     <string name="source_groups_updated">Группа обновлена</string>
     <string name="source_groups_newer_schema">Файл группы от новой версии. Обновите приложение.</string>
     <string name="source_groups_confirm_domains">Замена доменов (источников: %1$d):</string>
-    <string name="popular_catalog_sources_empty">У проверенных источников этот тайтл не найден.</string>
+    <string name="popular_catalog_sources_empty">Доступные источники не вернули главы или серии для этого тайтла.</string>
+    <string name="popular_catalog_no_sources">Для этого формата нет включённых источников.</string>
+    <string name="details_catalog_choose_source">Выбрать источник</string>
+    <string name="catalog_filter_applied">Фильтр включён</string>
+    <string name="catalog_status_ongoing">Выходит</string>
+    <string name="catalog_status_finished">Завершён</string>
+    <string name="catalog_status_upcoming">Анонс</string>
     <string name="popular_catalog_episode_count">Серий: %1$d</string>
     <string name="popular_catalog_chapter_count">Глав: %1$d</string>
 </resources>

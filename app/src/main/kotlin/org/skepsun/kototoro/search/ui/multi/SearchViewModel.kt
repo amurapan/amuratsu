@@ -8,13 +8,16 @@ import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.mapLatest
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.joinAll
@@ -37,6 +40,8 @@ import org.skepsun.kototoro.explore.data.SourcePreset
 import org.skepsun.kototoro.explore.data.SourcePresetsRepository
 import org.skepsun.kototoro.favourites.domain.FavouritesRepository
 import org.skepsun.kototoro.history.data.HistoryRepository
+import org.skepsun.kototoro.home.data.PopularCatalogRepository
+import org.skepsun.kototoro.home.data.popularCatalogs
 import org.skepsun.kototoro.list.domain.ContentListMapper
 import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
@@ -77,6 +82,7 @@ class SearchViewModel @AssistedInject constructor(
     private val sourcePresetsRepository: SourcePresetsRepository,
     private val historyRepository: HistoryRepository,
     private val favouritesRepository: FavouritesRepository,
+    private val popularCatalogRepository: PopularCatalogRepository,
 ) : BaseViewModel() {
 
     @AssistedFactory
@@ -119,6 +125,14 @@ class SearchViewModel @AssistedInject constructor(
         ).normalized(),
     )
     val filters = _filters.asStateFlow()
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val catalogMatches = filters.map { it.contentKinds.popularCatalogs() to it.pinnedOnly }
+        .distinctUntilChanged()
+        .mapLatest { (catalogs, pinnedOnly) ->
+            if (kind == SearchKind.SIMPLE && query.isNotBlank() && !pinnedOnly) {
+                popularCatalogRepository.search(query, catalogs)
+            } else emptyMap()
+        }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(5_000), emptyMap())
     val languagePresets: StateFlow<List<SourcePreset>> = sourcePresetsRepository.observeAll()
         .stateIn(viewModelScope + Dispatchers.IO, SharingStarted.Eagerly, emptyList())
     val globalTagBlacklist: StateFlow<Set<String>> = appSettings.observeAsStateFlow(

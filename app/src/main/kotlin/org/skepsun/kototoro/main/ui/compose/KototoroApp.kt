@@ -877,7 +877,8 @@ fun KototoroApp(
             chromeState.setHeroTransitionPhase(HeroTransitionPhase.Idle)
         }
     }
-    val showBrowseSourceSettingsEntry = chromeTopLevelKey == ExploreNavKey || chromeTopLevelKey == DiscoverNavKey
+    val showBrowseSourceSettingsEntry =
+        chromeTopLevelKey == ExploreNavKey || chromeTopLevelKey == DiscoverNavKey || chromeTopLevelKey == SearchHomeNavKey
     val resolvedTopBarOverrideState = chromeTopBarOwnerKey
         ?.let(routeTopBarOverrideStates::get)
         ?: globalTopBarOverrideState

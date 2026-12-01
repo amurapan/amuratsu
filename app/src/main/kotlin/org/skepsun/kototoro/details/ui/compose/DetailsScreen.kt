@@ -338,6 +338,7 @@ private fun DetailsScreenContent(
     val chapterEmptyReason = chaptersPaneControlsUiState.emptyReason
     val metadataSourceOptions = sourceBindingUiState.metadataSourceOptions
     val readingSourceOptions = sourceBindingUiState.readingSourceOptions
+    val catalogRequiresSource = isPopularCatalogWork && readingSourceOptions.isEmpty()
     val metadataChapterTabs = sourceBindingUiState.metadataChapterTabs
     val readingChapterTabs = sourceBindingUiState.readingChapterTabs
     val resolvedMetadataContentType = sourceBindingUiState.resolvedMetadataContentType
@@ -572,9 +573,9 @@ private fun DetailsScreenContent(
     var skipDuplicateSheet by remember { mutableStateOf(false) }
     val sourceHealth by duplicateViewModel.health.collectAsStateWithLifecycle()
     val isFavourite = favouriteCategories.isNotEmpty()
-    LaunchedEffect(content?.id, isFavourite) {
+    LaunchedEffect(content?.id, isFavourite, catalogRequiresSource) {
         val current = content ?: return@LaunchedEffect
-        if (isFavourite) duplicateViewModel.loadHealth(current)
+        if (isFavourite && !catalogRequiresSource) duplicateViewModel.loadHealth(current)
     }
     val healthKind = when (sourceHealth) {
         org.skepsun.kototoro.migration.domain.SourceHealthStatus.UNINSTALLED -> DetailsSourceNoticeKind.UNINSTALLED
@@ -592,7 +593,7 @@ private fun DetailsScreenContent(
     val sourceHealthWarningsEnabled by settings.observeAsState(AppSettings.KEY_SOURCE_HEALTH_BANNER) {
         isSourceHealthBannerEnabled
     }
-    val noticeKind = detailsSourceNoticeKind(
+    val noticeKind = if (catalogRequiresSource) DetailsSourceNoticeKind.NONE else detailsSourceNoticeKind(
         healthKind = healthKind,
         sourceUnavailable = sourceUnavailable,
         healthWarningsEnabled = sourceHealthWarningsEnabled,
@@ -922,6 +923,10 @@ private fun DetailsScreenContent(
     }
     val handleActionClick: (DetailsAction) -> Unit = handleDetailsAction@{ action ->
         if (!isWorkActionEnabled && action.isWorkOnlyAction()) {
+            return@handleDetailsAction
+        }
+        if (catalogRequiresSource && (action == DetailsAction.Resume || action == DetailsAction.ResumeIncognito)) {
+            detailsScreenState.setShowReadingSourceDialog(true)
             return@handleDetailsAction
         }
         when (action) {
@@ -1530,7 +1535,7 @@ private fun DetailsScreenContent(
                                         onInfoCardBoundsSync = syncInfoCardBounds,
                                         onFavoriteClick = {
                                             val current = content
-                                            if (current != null && favouriteCategories.isEmpty()) {
+                                            if (!isPopularCatalogWork && current != null && favouriteCategories.isEmpty()) {
                                                 skipDuplicateSheet = false
                                                 pendingDuplicateCheck = true
                                                 duplicateViewModel.check(current)
@@ -1650,6 +1655,7 @@ private fun DetailsScreenContent(
                                     showCollapsedHandle = false,
                                     isModernDetailsDockEnabled = false,
                                     isModernDockCompact = false,
+                                    catalogRequiresSource = catalogRequiresSource,
                                     onSelectedTabIdChange = persistSelectedPaneTab,
                                     onActionClick = handleActionClick,
                                     )
@@ -1738,7 +1744,7 @@ private fun DetailsScreenContent(
                                 onInfoCardBoundsSync = syncInfoCardBounds,
                                 onFavoriteClick = {
                                     val current = content
-                                    if (current != null && favouriteCategories.isEmpty()) {
+                                    if (!isPopularCatalogWork && current != null && favouriteCategories.isEmpty()) {
                                         skipDuplicateSheet = false
                                         pendingDuplicateCheck = true
                                         duplicateViewModel.check(current)
@@ -1869,7 +1875,8 @@ private fun DetailsScreenContent(
                             showCollapsedHandle = true,
                             isModernDetailsDockEnabled = isModernDetailsDockEnabled,
                             isModernDockCompact = isModernDockCompact,
-                            hidePrimaryReadDock = isVideoHeroPlayVisible,
+                            hidePrimaryReadDock = isVideoHeroPlayVisible && !catalogRequiresSource,
+                            catalogRequiresSource = catalogRequiresSource,
                             onSelectedTabIdChange = persistSelectedPaneTab,
                             onActionClick = handleActionClick,
                             )
@@ -2152,6 +2159,7 @@ private fun DetailsScreenContent(
 
             if (showReadingSourceDialog && isWorkActionEnabled && isPopularCatalogWork) {
                 val matches by viewModel.catalogMatches.collectAsStateWithLifecycle()
+                val hasSources by viewModel.catalogHasSources.collectAsStateWithLifecycle()
                 val loading by viewModel.catalogSourcesLoading.collectAsStateWithLifecycle()
                 val selected by viewModel.catalogSelectedSource.collectAsStateWithLifecycle()
                 CatalogSourceDialog(
@@ -2171,6 +2179,7 @@ private fun DetailsScreenContent(
                         )
                     },
                     loading = loading,
+                    hasSources = hasSources,
                     onSelect = { sourceName ->
                         matches.firstOrNull { it.source.name == sourceName }?.let {
                             viewModel.selectCatalogSource(it) { detailsScreenState.setShowReadingSourceDialog(false) }

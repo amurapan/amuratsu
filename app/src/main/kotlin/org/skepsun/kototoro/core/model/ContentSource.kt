@@ -12,10 +12,12 @@ import androidx.core.text.inSpans
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.parser.aniliberty.AniLibertySource
 import org.skepsun.kototoro.core.parser.animevost.AnimeVostSource
-import org.skepsun.kototoro.core.parser.builtinAnimeSources
+import org.skepsun.kototoro.core.parser.builtinCatalogSources
 import org.skepsun.kototoro.core.parser.external.ExternalContentSource
+import org.skepsun.kototoro.core.parser.mangadex.MangaDexSource
 import org.skepsun.kototoro.core.parser.sameband.SameBandSource
 import org.skepsun.kototoro.core.parser.starter.StarterSource
+import org.skepsun.kototoro.home.data.CatalogWorkSource
 import org.skepsun.kototoro.core.util.ext.getDisplayName
 import org.skepsun.kototoro.core.util.ext.toLocale
 import org.skepsun.kototoro.core.util.ext.toLocaleOrNull
@@ -71,7 +73,8 @@ fun ContentSource(name: String?, fallbackContentType: ContentType?): ContentSour
     LocalVideoSource.name -> return LocalVideoSource
     TestContentSource.name -> return TestContentSource
     }
-    builtinAnimeSources.firstOrNull { it.name == name }?.let { return it }
+    builtinCatalogSources.firstOrNull { it.name == name }?.let { return it }
+    CatalogWorkSource.entries.firstOrNull { it.name == name }?.let { return it }
     StarterSource.entries.firstOrNull { it.name == name }?.let { return it }
     if (name.startsWith("content:")) {
         val parts = name.substringAfter(':').splitTwoParts('/') ?: return UnknownContentSource
@@ -291,6 +294,8 @@ fun ContentSource.getTitle(context: Context): String {
         AniLibertySource -> "AniLiberty"
         AnimeVostSource -> "AnimeVost"
         SameBandSource -> "SameBand"
+        MangaDexSource -> "MangaDex"
+        is CatalogWorkSource -> "Shikimori"
         is ExternalContentSource -> source.resolveName(context)
         is org.skepsun.kototoro.core.jsonsource.JsonContentSource -> source.displayName.ifBlank { source.name }
         is org.skepsun.kototoro.core.jsonsource.JsonSourceListSource -> source.displayName.ifBlank { source.name }

@@ -187,6 +187,7 @@ private fun prepareSearchItems(items: List<ListModel>): SearchPreparedItems {
 fun SearchResultsRoute(
     viewModel: SearchViewModel,
     onBackClick: () -> Unit,
+    onOpenCatalogTitle: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem) -> Unit,
     onOpenContent: (Content, String?) -> Unit,
     onPickContent: (Content) -> Unit,
     onOpenSourceResults: (SearchResultsListModel) -> Unit,
@@ -208,6 +209,7 @@ fun SearchResultsRoute(
     isPickMode: Boolean,
 ) {
     val listModels by viewModel.list.collectAsStateWithLifecycle()
+    val catalogMatches = if (isPickMode) emptyMap() else viewModel.catalogMatches.collectAsStateWithLifecycle().value
     val titleGroups by viewModel.titleGroups.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
@@ -323,7 +325,8 @@ fun SearchResultsRoute(
             }
         }
     }
-    val supplementaryItems = preparedItems.supplementaryItems
+    val supplementaryItems = if (catalogMatches.isEmpty()) preparedItems.supplementaryItems
+        else preparedItems.supplementaryItems.filterNot { it is EmptyState }
     val resultsListState = rememberLazyListState()
     val showsProgress = searchState.isSearching || sections.isNotEmpty() || searchState.totalSources > 0 ||
         searchState.failedSources > 0
@@ -471,6 +474,13 @@ fun SearchResultsRoute(
             ),
             verticalArrangement = Arrangement.spacedBy(10.dp),
         ) {
+            catalogMatches.forEach { (catalog, items) ->
+                item(key = "catalog:${catalog.name}", contentType = "catalog_shelf") {
+                    Box(Modifier.padding(horizontal = 16.dp)) {
+                        CatalogSearchShelf(catalog, items, onOpenCatalogTitle)
+                    }
+                }
+            }
             if (showsProgress) {
                 item(key = "search_progress", contentType = "search_progress") {
                     SearchResultsProgress(searchState, sections, viewModel::retryFailedSources)

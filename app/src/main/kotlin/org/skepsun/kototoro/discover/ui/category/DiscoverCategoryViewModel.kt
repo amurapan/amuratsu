@@ -6,6 +6,7 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.hilt.android.qualifiers.ApplicationContext
 import java.util.concurrent.atomic.AtomicBoolean
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
@@ -25,6 +26,9 @@ import org.skepsun.kototoro.list.ui.model.ListModel
 import org.skepsun.kototoro.list.ui.model.LoadingState
 import org.skepsun.kototoro.list.ui.model.toErrorState
 import org.skepsun.kototoro.parsers.model.Content
+import org.skepsun.kototoro.parsers.model.ContentListFilter
+import org.skepsun.kototoro.parsers.model.ContentState
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCatalog
 import org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteCategory
@@ -64,22 +68,29 @@ class DiscoverCategoryViewModel @Inject constructor(
     private val _page = MutableStateFlow(0)
     private val _contentState = MutableStateFlow<List<ListModel>>(listOf(LoadingState))
     private val _selectedCalendarDateMillis = MutableStateFlow<Long?>(null)
+    private val _catalogFilters = MutableStateFlow(ContentListFilter.EMPTY)
+    val catalogFilters = _catalogFilters.asStateFlow()
 
     val content: StateFlow<List<ListModel>> = _contentState.asStateFlow()
     val selectedCalendarDateMillis: StateFlow<Long?> = _selectedCalendarDateMillis.asStateFlow()
 
     private val isPageLoading = AtomicBoolean(false)
+    private var refreshJob: Job? = null
+    private var pageJob: Job? = null
+    private var loadGeneration = 0L
     private var currentService: ScrobblerService? = null
     private var currentCategory: String? = null
+    private var isPopularCatalog = false
     private var currentSortOptionId: String? = null
     private var isFilterObserverPrimed = false
     private var canLoadMore = true
 
-    fun initialize(serviceName: String, categoryId: String) {
+    fun initialize(serviceName: String, categoryId: String, popularCatalog: Boolean = false) {
         val service = ScrobblerService.entries.find { it.name == serviceName } ?: return
         if (currentService == service && currentCategory == categoryId) return
         currentService = service
         currentCategory = categoryId
+        isPopularCatalog = popularCatalog
         if (isTrackingDateDrivenCategory(categoryId)) {
             _selectedCalendarDateMillis.value = _selectedCalendarDateMillis.value ?: todayMillis()
         } else {
@@ -90,9 +101,12 @@ class DiscoverCategoryViewModel @Inject constructor(
         // Show cached items instantly
         val cached = cacheRepository.readCategoryCache(service, resolveCacheKey(categoryId))
         if (cached != null && cached.isNotEmpty()) {
-            _items.value = cached
+            val firstPage = if (popularCatalog) cached.take(20) else cached
+            _items.value = firstPage
             viewModelScope.launch {
-                _contentState.value = cached.toDiscoverModels()
+                val generation = loadGeneration
+                val models = firstPage.toDiscoverModels()
+                if (loadGeneration == generation) _contentState.value = models
             }
         } else {
             refresh()
@@ -108,7 +122,7 @@ class DiscoverCategoryViewModel @Inject constructor(
                         isFilterObserverPrimed = true
                         return@collect
                     }
-                    if (currentService != null) {
+                    if (currentService != null && !isPopularCatalog) {
                         refresh()
                     }
                 }
@@ -167,6 +181,13 @@ class DiscoverCategoryViewModel @Inject constructor(
 
     fun getSelectedSortOptionId(): String? = currentSortOptionId
 
+    fun applyCatalogFilters(status: ContentState?, year: Int?) {
+        val next = ContentListFilter(states = setOfNotNull(status), year = year ?: ContentListFilter.EMPTY.year)
+        if (_catalogFilters.value == next) return
+        _catalogFilters.value = next
+        refresh()
+    }
+
     fun applySortOption(optionId: String): TrackingSiteSortOption? {
         val service = currentService ?: return null
         val option = getCurrentSortOptions().firstOrNull { it.id == optionId } ?: return null
@@ -181,14 +202,18 @@ class DiscoverCategoryViewModel @Inject constructor(
     fun refresh() {
         val service = currentService ?: return
         val category = currentCategory ?: return
+        val generation = ++loadGeneration
+        refreshJob?.cancel()
+        pageJob?.cancel()
+        isPageLoading.set(false)
         cacheRepository.clearCategoryCache(service, resolveCacheKey(category))
         _items.value = emptyList()
         _page.value = 0
         canLoadMore = true
-        viewModelScope.launch {
+        refreshJob = viewModelScope.launch {
             loadingCounter.increment()
             try {
-                loadData(service, category, 0)
+                loadData(service, category, 0, generation)
             } finally {
                 loadingCounter.decrement()
             }
@@ -196,30 +221,33 @@ class DiscoverCategoryViewModel @Inject constructor(
     }
 
     fun loadNextPage() {
-        if (isPageLoading.get() || !canLoadMore) return
+        if (isPageLoading.get() || !canLoadMore || _items.value.isEmpty()) return
         val service = currentService ?: return
         val category = currentCategory ?: return
         val nextPage = _page.value + 1
         if (!isPageLoading.compareAndSet(false, true)) return
-        viewModelScope.launch {
+        val generation = loadGeneration
+        pageJob = viewModelScope.launch {
             try {
-                loadData(service, category, nextPage)
+                loadData(service, category, nextPage, generation)
             } finally {
-                isPageLoading.set(false)
+                if (loadGeneration == generation) isPageLoading.set(false)
             }
         }
     }
 
 
 
-    private suspend fun loadData(service: ScrobblerService, category: String, pageRequested: Int) {
+    private suspend fun loadData(service: ScrobblerService, category: String, pageRequested: Int, generation: Long) {
         val isFirstPage = pageRequested == 0
         if (isFirstPage) {
             _contentState.value = listOf(LoadingState)
         }
 
         val filterSnapshot = filterCoordinator.snapshot()
-        val result = runCatching {
+        val cacheKey = resolveCacheKey(category)
+        val listFilter = if (isPopularCatalog) _catalogFilters.value else filterSnapshot.listFilter
+        val result = runCatchingCancellable {
             withContext(Dispatchers.IO) {
                 discoveryService.getTrending(
                     TrackingSiteCatalog(
@@ -228,7 +256,7 @@ class DiscoverCategoryViewModel @Inject constructor(
                         category = category,
                         page = pageRequested,
                         sortOrder = filterSnapshot.sortOrder,
-                        listFilter = filterSnapshot.listFilter,
+                        listFilter = listFilter,
                         trackingSortKey = resolveCurrentTrackingSortKey(service, category),
                         calendarDateMillis = _selectedCalendarDateMillis.value.takeIf {
                             isTrackingDateDrivenCategory(category)
@@ -238,6 +266,7 @@ class DiscoverCategoryViewModel @Inject constructor(
             }
         }
 
+        if (loadGeneration != generation) return
         result.onSuccess { newItems ->
             if (newItems.isEmpty() && isFirstPage) {
                 _contentState.value = listOf(createEmptyState(service, category))
@@ -251,14 +280,16 @@ class DiscoverCategoryViewModel @Inject constructor(
 
             _items.value = updatedItems
             val models = _items.value.toDiscoverModels()
+            if (loadGeneration != generation) return@onSuccess
             _contentState.value = if (hasMore) models + listOf(LoadingState) else models
             canLoadMore = hasMore
             _page.value = pageRequested
             // Save to cache
-            cacheRepository.saveCategoryCache(service, resolveCacheKey(category), _items.value)
+            if (!isPopularCatalog || isFirstPage) cacheRepository.saveCategoryCache(service, cacheKey, updatedItems)
 
         }.onFailure { error ->
             val models = _items.value.toDiscoverModels()
+            if (loadGeneration != generation) return@onFailure
             canLoadMore = false
             if (models.isEmpty()) {
                 _contentState.value = listOf(error.toErrorState(canRetry = true))
@@ -368,7 +399,11 @@ class DiscoverCategoryViewModel @Inject constructor(
             else -> "${category}_${date}"
             }
         }
-        return datedCategory.withSpaceCacheSuffix()
+        val filters = _catalogFilters.value
+        val key = if (isPopularCatalog && filters.isNotEmpty()) {
+            "${datedCategory}_${filters.states.singleOrNull()?.name.orEmpty()}_${filters.year}"
+        } else datedCategory
+        return key.withSpaceCacheSuffix()
     }
 
     private fun String.withSpaceCacheSuffix(): String {

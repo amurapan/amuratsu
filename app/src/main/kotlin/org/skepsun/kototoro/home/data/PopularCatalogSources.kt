@@ -21,7 +21,8 @@ import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.core.parser.aniliberty.AniLibertyRepository
 import org.skepsun.kototoro.core.parser.aniliberty.AniLibertySource
 import org.skepsun.kototoro.core.parser.animevost.AnimeVostSource
-import org.skepsun.kototoro.core.parser.builtinAnimeSources
+import org.skepsun.kototoro.core.parser.builtinCatalogSources
+import org.skepsun.kototoro.core.parser.mangadex.MangaDexSource
 import org.skepsun.kototoro.core.parser.sameband.SameBandSource
 import org.skepsun.kototoro.core.parser.starter.StarterSource
 import org.skepsun.kototoro.explore.data.ContentSourcesRepository
@@ -45,20 +46,19 @@ class PopularCatalogSources @Inject constructor(
 ) {
     private val preferences = context.getSharedPreferences("popular_catalog_sources", Context.MODE_PRIVATE)
 
-    suspend fun resolve(details: TrackingSiteItemDetails): List<Content> = withContext(Dispatchers.IO) {
-        val type = details.contentType ?: return@withContext emptyList()
+    internal data class Resolution(val matches: List<Content> = emptyList(), val hasSources: Boolean = false)
+
+    internal suspend fun resolve(details: TrackingSiteItemDetails): Resolution = withContext(Dispatchers.IO) {
+        val type = details.contentType ?: return@withContext Resolution()
         val anime = type == ContentType.VIDEO
         val knownTitles = listOfNotNull(details.title, details.altTitle).map(String::trim)
             .filter(String::isNotEmpty).distinct()
-        if (knownTitles.isEmpty()) return@withContext emptyList()
+        if (knownTitles.isEmpty()) return@withContext Resolution()
         val health = availability.observeHealth().first()
         val preferred = preferredSource(details)
         val locale = Locale.getDefault().language
         val eligible = sources.getEnabledSources().asSequence()
-            .filter { source ->
-                !source.isNsfw() && source !is StarterSource &&
-                    (source in builtinAnimeSources || health[source.name]?.status == SourceHealthStatus.VERIFIED)
-            }
+            .filter { source -> !source.isNsfw() && source !is StarterSource }
             .filter { source ->
                 val sourceType = source.getContentType()
                 if (anime) sourceType == ContentType.VIDEO else sourceType in setOf(
@@ -67,27 +67,33 @@ class PopularCatalogSources @Inject constructor(
             }
             .distinctBy { it.name }
             .sortedWith(compareByDescending<org.skepsun.kototoro.parsers.model.ContentSource> { it.name == preferred }
+                .thenByDescending { it in builtinCatalogSources }
+                .thenByDescending { health[it.name]?.status == SourceHealthStatus.VERIFIED }
                 .thenByDescending { it.locale.substringBefore('-') == locale }
-                .thenByDescending { it in builtinAnimeSources }
                 .thenByDescending { health[it.name]?.latest?.checkedAt ?: 0 })
-            .take(5)
+            .take(8)
             .toList()
 
-        coroutineScope {
-            eligible.map { source ->
-                async {
-                    withTimeoutOrNull(9_000) {
-                        runCatchingCancellable {
-                            if (source == AniLibertySource) {
-                                aniLiberty.findRelease(details.remoteId, knownTitles)
-                            } else {
-                                findMatch(factory.create(source), knownTitles, details.year)
-                            }
-                        }.getOrNull()
+        val matches = ArrayList<Content>(5)
+        for (batch in eligible.chunked(4)) {
+            matches += coroutineScope {
+                batch.map { source ->
+                    async {
+                        withTimeoutOrNull(8_000) {
+                            runCatchingCancellable {
+                                if (source == AniLibertySource) {
+                                    aniLiberty.findRelease(details.remoteId, knownTitles)
+                                } else {
+                                    findMatch(factory.create(source), knownTitles, details.year, details.remoteId)
+                                }
+                            }.getOrNull()
+                        }
                     }
-                }
-            }.awaitAll().filterNotNull()
+                }.awaitAll().filterNotNull()
+            }
+            if (matches.size >= 5) break
         }
+        Resolution(matches.take(5), eligible.isNotEmpty())
     }
 
     fun preferredSource(details: TrackingSiteItemDetails): String? =
@@ -131,7 +137,7 @@ class PopularCatalogSources @Inject constructor(
     private fun preferenceKey(details: TrackingSiteItemDetails) =
         "${details.service.id}:${details.contentType}:${details.remoteId}"
 
-    private suspend fun findMatch(repository: ContentRepository, titles: List<String>, year: Int?): Content? {
+    private suspend fun findMatch(repository: ContentRepository, titles: List<String>, year: Int?, remoteId: Long): Content? {
         if (!repository.filterCapabilities.isSearchSupported) return null
         val titleKeys = titles.mapTo(HashSet(), ::normalizeStrictTitleKey).filterTo(HashSet(), String::isNotEmpty)
         val matches = linkedMapOf<Long, Content>()
@@ -149,7 +155,10 @@ class PopularCatalogSources @Inject constructor(
             }
             if (hasReleaseYear && year != null && matches.isNotEmpty()) break
         }
-        val match = matches.values.singleOrNull() ?: return null
+        val linkedManga = if (repository.source == MangaDexSource) {
+            matches.values.singleOrNull { it.sourceData?.toLongOrNull() == remoteId }
+        } else null
+        val match = linkedManga ?: matches.values.singleOrNull() ?: return null
         return repository.getDetails(match).takeIf { !it.chapters.isNullOrEmpty() }
     }
 }

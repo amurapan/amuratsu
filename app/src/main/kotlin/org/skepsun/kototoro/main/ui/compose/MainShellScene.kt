@@ -29,6 +29,8 @@ import org.skepsun.kototoro.core.ui.adaptive.TvTextButton
 import org.skepsun.kototoro.core.util.ext.makeSnackbar
 import org.skepsun.kototoro.home.ui.compose.HomeScreen
 import org.skepsun.kototoro.home.ui.HomeRoute
+import org.skepsun.kototoro.home.ui.openPopularCatalog
+import org.skepsun.kototoro.home.ui.openPopularCatalogTitle
 import androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel
 import org.skepsun.kototoro.home.ui.HomeViewModel
 import androidx.compose.runtime.getValue
@@ -415,8 +417,8 @@ private fun MainShellTopLevelEntryContent(
             org.skepsun.kototoro.search.ui.compose.SearchHomeRoute(
                 contentPadding = contentPadding,
                 onSearch = onOpenSearch,
-                onManageSources = { appRouter.openSourceRepositoryCatalog(cinema = cinema) },
-                onOpenSource = { source -> mainNavigator.openContentList(source, null, null) },
+                onOpenCatalog = appRouter::openPopularCatalog,
+                onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
                 initialContentKinds = if (cinema) {
                     setOf(if (cinemaTab == CinemaKind.MOVIE) SearchContentKind.MOVIE else SearchContentKind.SERIES)
                 } else {
@@ -430,7 +432,6 @@ private fun MainShellTopLevelEntryContent(
             rootView = rootView,
             contentPadding = contentPadding,
             mainNavigator = mainNavigator,
-            onOpenSearch = onOpenSearch,
             navigateToDetailsWithContent = navigateToDetailsWithContent,
             onSelectSpace = onSelectSpace,
             cinemaTab = cinemaTab,
@@ -700,6 +701,7 @@ private fun MainShellTopLevelEntryContent(
                         SearchResultsRoute(
                             viewModel = viewModel,
                             onBackClick = { mainNavState.pop() },
+                            onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
                             onOpenContent = { content, sharedElementKey ->
                                 navigateToDetailsWithContent(content, sharedElementKey)
                             },

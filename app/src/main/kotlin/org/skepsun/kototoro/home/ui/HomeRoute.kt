@@ -25,18 +25,16 @@ import org.skepsun.kototoro.core.ui.home.MediaHomePopularSection
 import org.skepsun.kototoro.core.ui.home.MediaHomePopularTitle
 import org.skepsun.kototoro.core.video.CinemaKind
 import org.skepsun.kototoro.home.data.PopularCatalog
-import org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService
 import org.skepsun.kototoro.reader.ui.ReaderState
 import org.skepsun.kototoro.main.ui.navigation3.TopLevelNavKey
 import org.skepsun.kototoro.local.ui.compose.ImportDialog
 import org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey
 import org.skepsun.kototoro.main.ui.navigation3.HistoryNavKey
 import org.skepsun.kototoro.main.ui.navigation3.MainNavigator
-import org.skepsun.kototoro.main.ui.navigation3.SearchHomeNavKey
 import org.skepsun.kototoro.main.ui.navigation3.SuggestionsNavKey
 import org.skepsun.kototoro.main.ui.navigation3.UpdatedNavKey
 import org.skepsun.kototoro.parsers.model.Content
-import org.skepsun.kototoro.search.ui.compose.SearchNavigationRequest
+import org.skepsun.kototoro.search.ui.compose.QuickSearchDialog
 import org.skepsun.kototoro.space.domain.BuiltInSpaces
 import org.skepsun.kototoro.space.domain.SpaceId
 import org.skepsun.kototoro.space.ui.LocalBrowseSpaceId
@@ -48,7 +46,6 @@ internal fun HomeRoute(
     rootView: View,
     contentPadding: PaddingValues,
     mainNavigator: MainNavigator,
-    onOpenSearch: (SearchNavigationRequest) -> Unit,
     navigateToDetailsWithContent: (Content, String?) -> Unit,
     onSelectSpace: ((SpaceId) -> Unit)? = null,
     cinemaTab: CinemaKind = CinemaKind.MOVIE,
@@ -65,6 +62,7 @@ internal fun HomeRoute(
     }
     val activity = LocalContext.current as? BaseComposeActivity
     var showImport by rememberSaveable { mutableStateOf(false) }
+    var showSearch by rememberSaveable { mutableStateOf(false) }
     LaunchedEffect(isCinema, viewModel) {
         if (isCinema) viewModel.setSelectedTab(HomeContentTab.VIDEO)
     }
@@ -93,7 +91,7 @@ internal fun HomeRoute(
                 viewModel.setSelectedTab(kind.toContentTab())
             }
         },
-        onSearch = { mainNavigator.openTopLevel(SearchHomeNavKey) },
+        onSearch = { showSearch = true },
         onSettings = appRouter::openSettings,
         onHistory = { openShelf(HistoryNavKey) },
         onLibrary = { openShelf(FavoritesNavKey) },
@@ -112,14 +110,11 @@ internal fun HomeRoute(
             )
         },
         onOpenPopularCatalog = { kind ->
-            val catalog = kind.popularCatalog()
-            appRouter.openTrackingDiscoveryCategory(
-                ScrobblerService.SHIKIMORI, catalog.category, catalog.titleRes, popularCatalog = true,
-            )
+            appRouter.openPopularCatalog(kind.popularCatalog())
         },
         onOpenPopularTitle = { kind, id ->
             popularCatalogs[kind.popularCatalog()]?.items?.firstOrNull { it.remoteId == id }?.let {
-                appRouter.openTrackingSiteDetails(it.service, id, it.url, popularCatalog = true)
+                appRouter.openPopularCatalogTitle(it)
             }
         },
         onRetryPopular = { viewModel.loadPopularCatalog(it.popularCatalog(), retry = true) },
@@ -144,6 +139,15 @@ internal fun HomeRoute(
         },
     )
     if (showImport && isRouteVisible) ImportDialog(onDismissRequest = { showImport = false })
+    if (showSearch && isRouteVisible) {
+        QuickSearchDialog(
+            onDismiss = { showSearch = false },
+            onSearch = mainNavigator::openSearch,
+            onManageSources = { appRouter.openSourceRepositoryCatalog(cinema = isCinema) },
+            onOpenCatalog = appRouter::openPopularCatalog,
+            onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
+        )
+    }
 }
 
 private fun HomeMediaKind.popularCatalog() =

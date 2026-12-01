@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.search.ui.multi
 
+import org.skepsun.kototoro.home.ui.openPopularCatalogTitle
+
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -44,6 +46,7 @@ class SearchActivity : BaseComposeActivity() {
                 SearchResultsRoute(
                     viewModel = viewModel,
                     onBackClick = ::finishAfterTransition,
+                    onOpenCatalogTitle = router::openPopularCatalogTitle,
                     onOpenContent = { content, _ ->
                         router.openResolvedDetails(content)
                     },

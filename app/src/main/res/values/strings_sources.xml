@@ -128,7 +128,13 @@
     <string name="source_groups_updated">Group updated</string>
     <string name="source_groups_newer_schema">This group file is from a newer version. Update the app.</string>
     <string name="source_groups_confirm_domains">Domain overrides (%1$d sources):</string>
-    <string name="popular_catalog_sources_empty">No verified source found for this title.</string>
+    <string name="popular_catalog_sources_empty">The available sources returned no chapters or episodes for this title.</string>
+    <string name="popular_catalog_no_sources">There are no enabled sources for this format.</string>
+    <string name="details_catalog_choose_source">Choose source</string>
+    <string name="catalog_filter_applied">Filter applied</string>
+    <string name="catalog_status_ongoing">Ongoing</string>
+    <string name="catalog_status_finished">Finished</string>
+    <string name="catalog_status_upcoming">Upcoming</string>
     <string name="popular_catalog_episode_count">Episodes: %1$d</string>
     <string name="popular_catalog_chapter_count">Chapters: %1$d</string>
 </resources>

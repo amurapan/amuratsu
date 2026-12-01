@@ -206,7 +206,7 @@ fun MediaHomeScreen(
                 }
                 visiblePopularSections.forEach { section ->
                     item(key = "popular:${section.kind.name}") {
-                        HomePopularSection(
+                        MediaCatalogShelf(
                             section, enabled, onOpenPopularCatalog, onOpenPopularTitle, onRetryPopular, popularCover,
                         )
                     }
@@ -573,19 +573,23 @@ private fun HomeRecommendationsSection(
 }
 
 @Composable
-private fun HomePopularSection(
+fun MediaCatalogShelf(
     section: MediaHomePopularSection,
     enabled: Boolean,
-    onOpenCatalog: (HomeMediaKind) -> Unit,
+    onOpenCatalog: ((HomeMediaKind) -> Unit)?,
     onOpenTitle: (HomeMediaKind, Long) -> Unit,
     onRetry: (HomeMediaKind) -> Unit,
     cover: @Composable (MediaHomePopularTitle, Modifier) -> Unit,
 ) {
     Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-        MediaHomeHeading(
-            uiString(section.titleKey), uiString("home_popular_more"), "popular-more:${section.kind.name}",
-            { onOpenCatalog(section.kind) }, enabled,
-        )
+        if (onOpenCatalog == null) {
+            Text(uiString(section.titleKey), style = MaterialTheme.typography.titleMedium)
+        } else {
+            MediaHomeHeading(
+                uiString(section.titleKey), uiString("home_popular_more"), "popular-more:${section.kind.name}",
+                { onOpenCatalog(section.kind) }, enabled,
+            )
+        }
         if (section.titles.isNotEmpty()) {
             val rowState = rememberLazyListState()
             LazyRow(
