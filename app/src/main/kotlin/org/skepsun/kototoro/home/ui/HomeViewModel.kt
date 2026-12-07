@@ -155,7 +155,9 @@ class HomeViewModel @Inject constructor(
         .combine(resumeVisibility) { items, preferences ->
             items.filter { item ->
                 preferences[item.manga.id]?.isVisible(item.history.updatedAt.toEpochMilli()) != false
-            }
+            }.sortedWith(compareBy({ item ->
+                preferences[item.manga.id]?.takeIf { it.visibility == ResumeVisibility.PINNED }?.time ?: Long.MAX_VALUE
+            }, { item -> if (preferences[item.manga.id]?.visibility == ResumeVisibility.PINNED) item.manga.id else 0L }))
         }
         .distinctUntilChanged()
         .flowOn(Dispatchers.Default)
@@ -163,7 +165,7 @@ class HomeViewModel @Inject constructor(
 
     internal fun updateResumeItem(id: Long, history: ContentHistory?, action: HomeResumeAction): () -> Unit {
         val preference = when (action) {
-            HomeResumeAction.PIN -> ResumePreference(ResumeVisibility.PINNED)
+            HomeResumeAction.PIN -> ResumePreference(ResumeVisibility.PINNED, System.currentTimeMillis())
             HomeResumeAction.UNPIN -> null
             HomeResumeAction.SNOOZE -> HomeResumePreferences.snooze()
             HomeResumeAction.HIDE -> ResumePreference(ResumeVisibility.HIDDEN, history?.updatedAt?.toEpochMilli() ?: 0)

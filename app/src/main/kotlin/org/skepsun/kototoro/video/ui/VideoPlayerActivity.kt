@@ -265,6 +265,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private val chaptersViewModel: VideoChaptersViewModel by viewModels()
 
+    @Inject lateinit var releaseAttachments: org.skepsun.kototoro.local.data.ReleaseAttachments
     @Inject
     lateinit var appSettings: AppSettings
 
@@ -2191,6 +2192,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         } else {
             chapters.find { it.url == url }
         } ?: return null
+        releaseAttachments.uri(manga.id, currentChapter.id)?.let { return it.toString() }
         val chapterUrl = currentChapter.url
         if (chapterUrl.startsWith("file://") || chapterUrl.startsWith("content://")) {
             return resolveIndexedLocalVideoUrl(chapterUrl, ReaderState(currentChapter.id, 0, 0)) ?: chapterUrl

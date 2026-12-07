@@ -64,6 +64,24 @@ class MangaDexRepository @Inject constructor(
         return request("manga", parameters).optJSONArray("data").objects().mapNotNull { it.toContent() }.toList()
     }
 
+    internal suspend fun volumeCover(manga: Content, volume: Int): String? {
+        val id = manga.url.substringAfterLast('/').asUuid() ?: return null
+        if (volume <= 0) return null
+        var offset = 0
+        do {
+            val json = request("cover", listOf("manga[]" to id.toString(), "limit" to "100", "offset" to offset.toString(),
+                "order[volume]" to "asc"))
+            val records = json.optJSONArray("data") ?: return null
+            val attributes = records.objects().mapNotNull { it.optJSONObject("attributes") }
+                .firstOrNull { it.optString("volume").toFloatOrNull() == volume.toFloat() }
+            val file = attributes?.optString("fileName")?.takeIf { Regex("[a-zA-Z0-9._-]+").matches(it) }
+            if (file != null) return "https://uploads.mangadex.org/covers/$id/$file.256.jpg"
+            if (records.length() == 0) break
+            offset += records.length()
+        } while (offset < json.optInt("total") && offset < 1000)
+        return null
+    }
+
     override suspend fun getDetails(manga: Content): Content {
         val id = manga.url.substringAfterLast('/').asUuid() ?: return manga.copy(chapters = emptyList())
         val languages = setOf(Locale.getDefault().language, "en")

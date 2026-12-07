@@ -34,6 +34,7 @@ private const val READER_WINDOW_LOG_TAG = "ReaderWindow"
 class ChaptersLoader @Inject constructor(
     private val mangaRepositoryFactory: ContentRepository.Factory,
     private val settings: AppSettings,
+    private val attachments: org.skepsun.kototoro.local.data.ReleaseAttachments,
     private val epubStorageManager: EpubStorageManager,
 ) {
 
@@ -210,7 +211,11 @@ class ChaptersLoader @Inject constructor(
 
     private suspend fun loadChapter(chapterId: Long): List<ReaderPage> {
         val chapter = checkNotNull(chapters[chapterId]) { "Requested chapter not found" }
+        val attached = attachments.uri(mangaId, chapterId)
         val basePages = when {
+            attached != null -> org.skepsun.kototoro.local.data.input.LocalContentParser(attached)
+                .getPages(chapter.copy(url = attached.toString(), source = LocalMangaSource))
+
             chapter.isLocalPageSource() -> {
                 org.skepsun.kototoro.local.data.input.LocalContentParser(
                     android.net.Uri.parse(chapter.url),

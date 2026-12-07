@@ -22,7 +22,7 @@ internal enum class DiscoveryShelfSource(val format: DiscoveryFormat, override v
 }
 
 internal fun DiscoveryTitle.libraryContent(): Content {
-    val nativeId = trackingId?.let { id ->
+    val nativeId = trackingId?.takeIf { format in setOf(DiscoveryFormat.ANIME, DiscoveryFormat.MANGA) }?.let { id ->
         DetailsOrigin.TrackingItem(ScrobblerService.SHIKIMORI.id.toString(), id, url, true).catalogLibraryId()
     }
     val identity = format.name + "/" + (url ?: name)
@@ -39,5 +39,8 @@ internal fun DiscoveryTitle.libraryContent(): Content {
 internal fun Content.discoveryTitle(): DiscoveryTitle? {
     val format = DiscoveryShelfSource.entries.find { it.name == source.name }?.format ?: return null
     return DiscoveryTitle(format, title, altTitles.firstOrNull().orEmpty(), credit = description.orEmpty(),
-        cover = coverUrl, url = publicUrl.takeIf(String::isNotBlank))
+        cover = coverUrl, url = publicUrl.takeIf(String::isNotBlank), trackingId = if (format == DiscoveryFormat.NOVELS) {
+            runCatching { java.net.URI(publicUrl) }.getOrNull()?.takeIf { it.host in setOf("shikimori.io", "shikimori.one") }
+                ?.path?.let { Regex("^/ranobe/[a-z]?([0-9]+)(?:-|/|$)").find(it)?.groupValues?.get(1)?.toLongOrNull() }
+        } else null)
 }

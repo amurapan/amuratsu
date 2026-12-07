@@ -28,6 +28,8 @@ class LocalContentDirOutput(
     cacheDir: File,
 ) : LocalContentOutput(rootFile, cacheDir) {
 
+    internal var onDownloadWritten: ((Long, UniFile, File) -> Unit)? = null
+
     private data class ChapterOutput(val chapterId: Long, val zip: ZipOutput, val targetName: String)
 
     private val chaptersOutput = HashMap<ContentChapter, ChapterOutput>()
@@ -117,7 +119,7 @@ class LocalContentDirOutput(
         }
     }
 
-    suspend fun deleteChapters(ids: Set<Long>) = mutex.withLock {
+    suspend fun deleteChapters(ids: Set<Long>, canRemove: ((Long, UniFile) -> Boolean)? = null) = mutex.withLock {
         val chapters = checkNotNull(
             (index.getContentInfo() ?: LocalContentParser(rootFile, cacheDir).getContent(withDetails = true).manga).chapters,
         ) {
@@ -133,6 +135,10 @@ class LocalContentDirOutput(
         val selectedByFile = targetIds.groupBy { id -> index.getChapterFileName(id) }
         for ((fileName, selectedIds) in selectedByFile) {
             try {
+                if (canRemove != null) {
+                    val target = fileName?.takeIf(String::isNotBlank)?.let { rootFile.resolveRelative(it) } ?: continue
+                    if (!selectedIds.all { canRemove(it, target) }) continue
+                }
                 if (fileName != null) {
                     val hasRemainingReferences = chapters.any { chapter ->
                         chapter.id !in targetIds && index.getChapterFileName(chapter.id) == fileName
@@ -196,6 +202,7 @@ class LocalContentDirOutput(
         if (e == null) {
             val target = rootFile.createFileOrThrow(targetName)
             zip.file.inputStream().use { input -> target.openOutputStream().use(input::copyTo) }
+            onDownloadWritten?.invoke(chapterId, target, zip.file)
             zip.file.delete()
             target.name?.takeIf(String::isNotBlank) ?: targetName
         } else {
@@ -216,6 +223,7 @@ class LocalContentDirOutput(
         val actualName = runInterruptible(Dispatchers.IO) {
             val target = rootFile.createFileOrThrow(targetName)
             sourceFile.inputStream().use { input -> target.openOutputStream().use(input::copyTo) }
+            onDownloadWritten?.invoke(chapter.value.id, target, sourceFile)
             targetUri = runCatching { target.uri }.getOrNull()
             targetPath = target.filePath
             target.name?.takeIf(String::isNotBlank) ?: targetName
@@ -338,6 +346,7 @@ class LocalContentDirOutput(
 
         runInterruptible(Dispatchers.IO) {
             epubFile.inputStream().use { input -> targetFile.openOutputStream().use(input::copyTo) }
+            onDownloadWritten?.invoke(chapter.value.id, targetFile, epubFile)
         }
 
         println("LocalContentDirOutput.addEpubChapter: File saved with .epub extension, size=${targetFile.length()}")

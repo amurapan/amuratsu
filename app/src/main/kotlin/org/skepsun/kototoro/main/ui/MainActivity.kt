@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.main.ui
 
+import org.skepsun.kototoro.search.discovery.libraryContent
 import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import android.content.Intent
 import android.os.Build
@@ -492,6 +493,8 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
 
     @javax.inject.Inject lateinit var sharedLinkResolver: ContentLinkResolver
 
+    @javax.inject.Inject lateinit var sharedCatalog: org.skepsun.kototoro.search.discovery.DiscoveryCatalog
+
     private fun consumeSharedText(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
@@ -512,6 +515,10 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
                 openSearchInMain(sharedTitle, SearchKind.SIMPLE, ALL_SOURCE_TYPES, ALL_SEARCH_CONTENT_KINDS, catalogFirst = true)
                 searchSuggestionViewModel.saveQuery(sharedTitle)
             } else lifecycleScope.launch {
+                val work = kotlinx.coroutines.withTimeoutOrNull(4_500L) {
+                    runCatchingCancellable { sharedCatalog.sharedTitle(uri.toString()) }.getOrNull()
+                }
+                if (work != null && router.showSavedDiscovery(work.libraryContent())) return@launch
                 val content = withContext(Dispatchers.IO) {
                     kotlinx.coroutines.withTimeoutOrNull(6_000L) {
                         runCatchingCancellable { sharedLinkResolver.resolve(uri) }.getOrNull()

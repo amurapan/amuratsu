@@ -16,6 +16,7 @@ import kotlinx.coroutines.flow.flatMapLatest
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.plus
+import kotlinx.coroutines.sync.withLock
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.model.FavouriteCategory
 import org.skepsun.kototoro.core.model.ids
@@ -119,18 +120,36 @@ class FavoriteDialogViewModel @Inject constructor(
         showAllCategories.value = value
     }
 
+    private val writeLock = kotlinx.coroutines.sync.Mutex()
+    val pendingWrites = MutableStateFlow(0)
+    val writeFailed = MutableStateFlow(false)
+
     fun setChecked(categoryId: Long, isChecked: Boolean) {
         val snapshot = mangaState.value
         if (snapshot.isEmpty()) {
             return
         }
-        launchJob(Dispatchers.Default) {
-            if (isChecked) {
-                favouritesRepository.addToCategory(categoryId, snapshot)
-            } else {
-                favouritesRepository.removeFromCategory(categoryId, snapshot.ids())
+        launchJob(start = kotlinx.coroutines.CoroutineStart.UNDISPATCHED) {
+            pendingWrites.value += 1
+            try {
+                writeLock.withLock {
+                    writeFailed.value = false
+                    kotlinx.coroutines.withContext(Dispatchers.IO) {
+                        if (isChecked) {
+                            favouritesRepository.addToCategory(categoryId, snapshot)
+                        } else {
+                            favouritesRepository.removeFromCategory(categoryId, snapshot.ids())
+                        }
+                    }
+                    refreshTrigger.value = Any()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                writeFailed.value = true
+            } finally {
+                pendingWrites.value -= 1
             }
-            refreshTrigger.value = Any()
         }
     }
 

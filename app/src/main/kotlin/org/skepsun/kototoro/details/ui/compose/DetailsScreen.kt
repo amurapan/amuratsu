@@ -8,6 +8,7 @@ import org.skepsun.kototoro.core.ui.adaptive.TabletDetailsPanes
 import org.skepsun.kototoro.core.ui.adaptive.TabletLayoutClass
 import org.skepsun.kototoro.core.ui.compose.DetailsMediaStyle
 import androidx.compose.ui.graphics.Brush
+import kotlinx.coroutines.launch
 import androidx.compose.runtime.derivedStateOf
 import android.os.Build
 import android.util.Log
@@ -313,6 +314,13 @@ private fun DetailsScreenContent(
     val metadataSearchUiState by viewModel.metadataSearchUiState.collectAsStateWithLifecycle()
     val readingSearchUiState by viewModel.readingSearchUiState.collectAsStateWithLifecycle()
     val mangaDetails = detailsPrimaryUiState.mangaDetails
+    val visitChanges by androidx.compose.runtime.produceState(
+        initialValue = emptyList<org.skepsun.kototoro.search.discovery.VisitChange>(),
+        key1 = mangaDetails, key2 = detailsPrimaryUiState.historyInfo.isIncognitoMode,
+    ) {
+        value = if (mangaDetails?.isLoaded == true && !detailsPrimaryUiState.historyInfo.isIncognitoMode)
+            viewModel.changesSinceVisit(mangaDetails.toContent()) else emptyList()
+    }
     val remoteContent = detailsPrimaryUiState.remoteContent
     val favouriteCategories = detailsPrimaryUiState.favouriteCategories
     val historyInfo = detailsPrimaryUiState.historyInfo
@@ -2095,6 +2103,13 @@ private fun DetailsScreenContent(
                     statsViewModel?.initialize(content)
                 }
                 ReadingRecordSheet(
+                    attachments = viewModel.releaseAttachments,
+                    changes = visitChanges,
+                    searchQuotes = { phrase -> viewModel.findReadPages(content.id, phrase) },
+                    openQuote = { quote ->
+                        detailsScreenState.setShowReadingRecordSheet(false)
+                        appRouter.openReader(content, state = org.skepsun.kototoro.reader.ui.ReaderState(quote.chapter, quote.page, 0))
+                    },
                     manga = content,
                     statsViewModel = statsViewModel,
                     snapshot = readingRecordSnapshot,
@@ -2180,6 +2195,24 @@ private fun DetailsScreenContent(
                 val hasSources by viewModel.catalogHasSources.collectAsStateWithLifecycle()
                 val loading by viewModel.catalogSourcesLoading.collectAsStateWithLifecycle()
                 val selected by viewModel.catalogSelectedSource.collectAsStateWithLifecycle()
+                val sourceScope = androidx.compose.runtime.rememberCoroutineScope()
+                var choices by remember { mutableStateOf<Pair<Content, List<org.skepsun.kototoro.parsers.model.ContentChapter>>?>(null) }
+                choices?.let { (work, chapters) ->
+                    androidx.compose.material3.AlertDialog(onDismissRequest = { choices = null },
+                        title = { Text(stringResource(R.string.source_choose_progress)) },
+                        text = { androidx.compose.foundation.lazy.LazyColumn {
+                            items(chapters.size) { index ->
+                                val chapter = chapters[index]
+                                androidx.compose.material3.TextButton({
+                                    choices = null
+                                    viewModel.selectCatalogSource(work, chapter.id) { detailsScreenState.setShowReadingSourceDialog(false) }
+                                }) {
+                                    Text(listOfNotNull(chapter.getLocalizedTitle(context.resources), chapter.scanlator, chapter.branch)
+                                        .distinct().joinToString(" · "))
+                                }
+                            }
+                        } }, confirmButton = { androidx.compose.material3.TextButton({ choices = null }) { Text(stringResource(R.string.cancel)) } })
+                }
                 var showCoverage by remember { mutableStateOf(false) }
                 if (showCoverage) {
                     CatalogCoverageDialog(
@@ -2212,8 +2245,12 @@ private fun DetailsScreenContent(
                     loading = loading,
                     hasSources = hasSources,
                     onSelect = { sourceName ->
-                        matches.firstOrNull { it.source.name == sourceName }?.let {
-                            viewModel.selectCatalogSource(it) { detailsScreenState.setShowReadingSourceDialog(false) }
+                        matches.firstOrNull { it.source.name == sourceName }?.let { work ->
+                            sourceScope.launch {
+                                val candidates = viewModel.catalogMigrationChoices(work)
+                                if (candidates.isEmpty()) viewModel.selectCatalogSource(work) { detailsScreenState.setShowReadingSourceDialog(false) }
+                                else choices = work to candidates
+                            }
                         }
                     },
                     onRefresh = viewModel::loadCatalogSources,

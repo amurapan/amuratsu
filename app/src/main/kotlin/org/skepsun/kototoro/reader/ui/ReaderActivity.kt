@@ -1068,6 +1068,15 @@ class ReaderActivity :
         return true
     }
 
+    internal suspend fun alternativesForPage(page: ReaderPage) = viewModel.alternativesForPage(page)
+
+    internal fun openAlternative(work: org.skepsun.kototoro.parsers.model.Content,
+        chapter: org.skepsun.kototoro.parsers.model.ContentChapter, page: Int) {
+        val builder = org.skepsun.kototoro.core.nav.ReaderIntent.Builder(this).manga(work).state(ReaderState(chapter.id, page, 0))
+        if (viewModel.isIncognitoMode.value == true) builder.incognito()
+        router.openReader(builder.build())
+    }
+
     override fun onPageSelected(page: ReaderPage): Boolean {
         dismissChapterPagesSheet()
         lifecycleScope.launch(Dispatchers.Default) {

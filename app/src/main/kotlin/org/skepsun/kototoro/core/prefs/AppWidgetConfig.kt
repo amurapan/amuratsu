@@ -20,6 +20,10 @@ class AppWidgetConfig(
         get() = prefs.getLong(CATEGORY_ID, 0L)
         set(value) = prefs.edit { putLong(CATEGORY_ID, value) }
 
+    var showCovers: Boolean
+        get() = prefs.getBoolean("show_covers", true)
+        set(value) = prefs.edit { putBoolean("show_covers", value) }
+
     var hasBackground: Boolean
         get() = prefs.getBoolean(BACKGROUND, Build.VERSION.SDK_INT >= Build.VERSION_CODES.S)
         set(value) = prefs.edit { putBoolean(BACKGROUND, value) }
@@ -33,6 +37,7 @@ class AppWidgetConfig(
             clear()
             putLong(CATEGORY_ID, other.categoryId)
             putBoolean(BACKGROUND, other.hasBackground)
+            putBoolean("show_covers", other.showCovers)
         }
     }
 }

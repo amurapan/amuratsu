@@ -27,14 +27,14 @@ class AlternativesUseCase @Inject constructor(
     private val mangaRepositoryFactory: ContentRepository.Factory,
 ) {
 
-    suspend operator fun invoke(manga: Content, throughDisabledSources: Boolean, pinnedOnly: Boolean = false): Flow<Content> {
+    suspend operator fun invoke(manga: Content, throughDisabledSources: Boolean, pinnedOnly: Boolean = false, sourceLimit: Int = Int.MAX_VALUE): Flow<Content> {
         val sources = getSources(manga.source, throughDisabledSources).let { list ->
             if (pinnedOnly) {
                 val pinned = sourcesRepository.getPinnedSources()
                 val pinnedNames = pinned.map { it.name }.toSet()
                 list.filter { it.name in pinnedNames }
             } else list
-        }
+        }.take(sourceLimit)
         if (sources.isEmpty()) {
             return emptyFlow()
         }

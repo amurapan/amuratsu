@@ -46,8 +46,10 @@ import org.skepsun.kototoro.core.ui.theme.KototoroTheme
 internal fun RecentWidgetConfigScreen(
     initialHasBackground: Boolean,
     onNavigateUp: () -> Unit,
-    onDone: (Boolean) -> Unit,
+    onDone: (Boolean, Boolean) -> Unit,
+    initialShowCovers: Boolean = true,
 ) {
+    var covers by rememberSaveable(initialShowCovers) { mutableStateOf(initialShowCovers) }
     var hasBackground by rememberSaveable(initialHasBackground) { mutableStateOf(initialHasBackground) }
 
     Scaffold(
@@ -70,7 +72,7 @@ internal fun RecentWidgetConfigScreen(
                 },
                 actions = {
                     Button(
-                        onClick = { onDone(hasBackground) },
+                        onClick = { onDone(hasBackground, covers) },
                         modifier = Modifier.padding(horizontal = dimensionResource(R.dimen.toolbar_button_margin)),
                     ) {
                         Text(stringResource(R.string.done))
@@ -90,6 +92,7 @@ internal fun RecentWidgetConfigScreen(
                 .windowInsetsPadding(WindowInsets.systemBars.only(WindowInsetsSides.Horizontal))
                 .windowInsetsPadding(WindowInsets.navigationBars.only(WindowInsetsSides.Bottom)),
         ) {
+            RowSwitch(covers, { covers = it }, R.string.widget_show_covers)
             RowSwitch(
                 checked = hasBackground,
                 onCheckedChange = { hasBackground = it },
@@ -102,6 +105,7 @@ internal fun RecentWidgetConfigScreen(
 private fun RowSwitch(
     checked: Boolean,
     onCheckedChange: (Boolean) -> Unit,
+    label: Int = R.string.background,
 ) {
     Row(
         modifier = Modifier
@@ -116,7 +120,7 @@ private fun RowSwitch(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
-            text = stringResource(R.string.background),
+            text = stringResource(label),
             style = MaterialTheme.typography.bodyMedium,
             modifier = Modifier.weight(1f),
         )
@@ -134,7 +138,7 @@ private fun RecentWidgetConfigScreenPreview() {
         RecentWidgetConfigScreen(
             initialHasBackground = true,
             onNavigateUp = {},
-            onDone = {},
+            onDone = { _, _ -> },
         )
     }
 }

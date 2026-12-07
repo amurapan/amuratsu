@@ -23,10 +23,15 @@ internal fun FanfictionDialog(model: SearchHomeViewModel, router: AppRouter, clo
     var language by rememberSaveable { mutableStateOf("") }
     var exclude by rememberSaveable { mutableStateOf("") }
     var words by rememberSaveable { mutableStateOf("") }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val preferences = remember { context.getSharedPreferences("amuratsu_discovery", android.content.Context.MODE_PRIVATE) }
+    var minutes by rememberSaveable { mutableStateOf("") }
+    var pace by rememberSaveable { mutableStateOf(preferences.getInt("wordsPerMinute", 200).takeIf { it > 0 }?.toString() ?: "200") }
     var complete by rememberSaveable { mutableStateOf(false) }
     var active by remember { mutableStateOf<FanfictionFilter?>(null) }
     var attempt by remember { mutableIntStateOf(0) }
-    val filter = FanfictionFilter(fandom, pairing, exclude, language, words, complete)
+    val budget = minutes.toIntOrNull()?.takeIf { it in 1..5000 }?.let { time -> pace.toIntOrNull()?.takeIf { it in 1..2000 }?.times(time) }
+    val filter = FanfictionFilter(fandom, pairing, exclude, language, budget?.let { "<$it" } ?: words, complete)
     val response by key(active, attempt) { produceState<Result<List<DiscoveryTitle>>?>(null) {
         active?.let { value = runCatchingCancellable { model.fanfiction(it) } }
     } }
@@ -39,6 +44,12 @@ internal fun FanfictionDialog(model: SearchHomeViewModel, router: AppRouter, clo
                 item { OutlinedTextField(exclude, { exclude = it }, label = { Text(stringResource(R.string.exclude_ff_tags)) }, singleLine = true) }
                 item { OutlinedTextField(language, { language = it }, label = { Text(stringResource(R.string.ff_lang_code)) }, singleLine = true) }
                 item { OutlinedTextField(words, { words = it }, label = { Text(stringResource(R.string.ff_words)) }, placeholder = { Text("1000–5000") }, singleLine = true) }
+                item { Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    OutlinedTextField(minutes, { minutes = it.filter(Char::isDigit).take(4) }, Modifier.weight(1f), label = { Text(stringResource(R.string.ff_minutes)) }, singleLine = true)
+                    OutlinedTextField(pace, { pace = it.filter(Char::isDigit).take(4); pace.toIntOrNull()?.takeIf { n -> n in 1..2000 }?.let { n ->
+                        preferences.edit().putInt("wordsPerMinute", n).apply()
+                    } }, Modifier.weight(1f), label = { Text(stringResource(R.string.ff_wpm)) }, singleLine = true)
+                } }
                 item { Row(verticalAlignment = Alignment.CenterVertically) { Checkbox(complete, { complete = it }); Text(stringResource(R.string.ff_complete)) } }
                 item { Button({ active = filter.copy(words = words.replace('–', '-')) }) { Text(stringResource(R.string.search)) } }
             } else {

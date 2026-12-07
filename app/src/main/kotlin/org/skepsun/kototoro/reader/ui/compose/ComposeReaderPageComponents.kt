@@ -193,6 +193,7 @@ internal fun ComposeReaderPage(
                 ReaderPageLoading(progress = null)
             } else if (renderError != null) {
             ReaderPageError(
+                page = page,
                 cause = renderError!!,
                 onRetry = { onRetryError(renderError!!) { retryKey++ } },
                 resolveStringId = resolveErrorStringId(renderError!!),
@@ -290,6 +291,7 @@ internal fun ComposeReaderPage(
                 modifier = Modifier.fillMaxSize(),
             )
             is ComposeReaderImageState.Failed -> ReaderPageError(
+                page = page,
                 cause = value.cause,
                 onRetry = { onRetryError(value.cause) { retryKey++ } },
                 resolveStringId = resolveErrorStringId(value.cause),
@@ -302,6 +304,7 @@ internal fun ComposeReaderPage(
 @Composable
 internal fun ReaderPageError(
     cause: Throwable,
+    page: org.skepsun.kototoro.reader.ui.pager.ReaderPage? = null,
     onRetry: () -> Unit,
     onShowDetails: () -> Unit,
     resolveStringId: Int,
@@ -310,6 +313,11 @@ internal fun ReaderPageError(
         horizontalAlignment = Alignment.CenterHorizontally,
         modifier = Modifier.padding(16.dp),
     ) {
+        val activity = androidx.activity.compose.LocalActivity.current as? org.skepsun.kototoro.reader.ui.ReaderActivity
+        if (page != null) {
+            Text(stringResource(R.string.reader_failed_page, page.index + 1))
+            if (activity != null) AlternatePageChooser(page, activity)
+        }
         Text(
             text = cause.localizedMessage.orEmpty(),
             color = MaterialTheme.colorScheme.error,
@@ -394,6 +402,7 @@ internal fun SceneReaderPageLoadOverlay(
                 shape = MaterialTheme.shapes.medium,
             ) {
                 ReaderPageError(
+                    page = page,
                     cause = failure.cause,
                     onRetry = { onRetryError(failure.cause, onRetry) },
                     onShowDetails = { onShowErrorDetails(failure.cause, page?.url) },

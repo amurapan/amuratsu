@@ -25,6 +25,7 @@ class RecentWidgetConfigActivity : BaseComposeActivity() {
         config = AppWidgetConfig(this, RecentWidgetProvider::class.java, appWidgetId)
         setComposeContent {
             RecentWidgetConfigScreen(
+                initialShowCovers = config.showCovers,
                 initialHasBackground = config.hasBackground,
                 onNavigateUp = ::finishAfterTransition,
                 onDone = ::saveConfiguration,
@@ -32,7 +33,8 @@ class RecentWidgetConfigActivity : BaseComposeActivity() {
         }
     }
 
-    private fun saveConfiguration(hasBackground: Boolean) {
+    private fun saveConfiguration(hasBackground: Boolean, showCovers: Boolean) {
+        config.showCovers = showCovers
         config.hasBackground = hasBackground
         updateWidget()
         setResult(

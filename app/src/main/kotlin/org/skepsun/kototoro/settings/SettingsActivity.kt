@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings
 
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import androidx.compose.runtime.CompositionLocalProvider
 import org.skepsun.kototoro.core.ui.settings.LocalSettingsSearchTarget
 import org.skepsun.kototoro.core.ui.settings.SettingsSearchTarget
@@ -284,6 +285,7 @@ class SettingsActivity :
             val messageRes: Int,
             val confirmRes: Int,
             val onConfirm: () -> Unit,
+            val message: String? = null,
         ) : SettingsDialogState
 
         data class ModelPicker(
@@ -1664,7 +1666,7 @@ class SettingsActivity :
                 SettingsAlertDialog(
                     title = stringResource(dialog.titleRes),
                     onDismissRequest = { dismissSettingsDialog(dialog) },
-                    text = { Text(stringResource(dialog.messageRes)) },
+                    text = { Text(dialog.message ?: stringResource(dialog.messageRes)) },
                     confirmButton = {
                         SettingsDialogActionButton(
                             text = stringResource(dialog.confirmRes),
@@ -1820,12 +1822,19 @@ class SettingsActivity :
     }
 
     private fun confirmCleanupChapters() {
-        showConfirmationDialog(
-            titleRes = R.string.delete_read_chapters,
-            messageRes = R.string.delete_read_chapters_prompt,
-            confirmRes = R.string.delete,
-            onConfirm = dataCleanupSettingsViewModel::cleanupChapters,
-        )
+        lifecycleScope.launch {
+            val preview = runCatchingCancellable { dataCleanupSettingsViewModel.previewCleanup() }
+                .getOrElse { Toast.makeText(this@SettingsActivity, R.string.error, Toast.LENGTH_SHORT).show(); return@launch }
+            val files = preview.flatMap { it.second }.distinctBy { it.uri }
+            if (files.isEmpty()) {
+                Toast.makeText(this@SettingsActivity, R.string.no_chapters_deleted, Toast.LENGTH_SHORT).show()
+            } else {
+                pendingSettingsDialog = SettingsDialogState.Confirmation(R.string.delete_read_chapters,
+                    R.string.delete_read_chapters_prompt, R.string.delete, { dataCleanupSettingsViewModel.cleanupChapters(preview) },
+                    getString(R.string.offline_cleanup_preview, files.size,
+                        android.text.format.Formatter.formatFileSize(this@SettingsActivity, files.sumOf { it.bytes })))
+            }
+        }
     }
 
     private fun onLocalContentCleanedUp(result: DataCleanupSettingsViewModel.LocalContentCleanupResult) {

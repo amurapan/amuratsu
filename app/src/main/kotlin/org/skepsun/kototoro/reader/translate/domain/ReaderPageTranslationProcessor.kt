@@ -76,6 +76,7 @@ import kotlin.math.roundToInt
 class ReaderPageTranslationProcessor @Inject constructor(
     @LocalizedAppContext private val context: Context,
     private val settings: AppSettings,
+    private val quotes: org.skepsun.kototoro.reader.translate.data.ReadPageIndex,
     @PageCache private val cache: LocalStorageCache,
     private val textCache: ReaderTranslationTextCache,
     @ContentHttpClient
@@ -212,6 +213,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
     fun clearAllCaches() {
         textCache.clear()
+        quotes.clearQuotes()
         debugLogStore.clearAll()
         synchronized(pageStateLock) {
             pageRenderEpochs.clear()
@@ -876,6 +878,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
             log { "ocr cache hit" }
             val textBlocks = deserializeOcrBlocks(cached)
             log { "ocr done blocks=${textBlocks.size}" }
+            if (!settings.isIncognitoModeEnabled) runCatching { quotes.recognize(pageId, textBlocks.joinToString("\n") { it.text }) }
             return PageOcrLoadResult(
                 textBlocks = textBlocks,
                 cacheHit = true,
@@ -886,6 +889,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val textBlocks = outcome.blocks
         if (textBlocks.isNotEmpty()) {
             textCache[ocrCacheKey] = serializeOcrBlocks(textBlocks)
+            if (!settings.isIncognitoModeEnabled) runCatching { quotes.recognize(pageId, textBlocks.joinToString("\n") { it.text }) }
         }
         log { "ocr done blocks=${textBlocks.size}" }
         return PageOcrLoadResult(

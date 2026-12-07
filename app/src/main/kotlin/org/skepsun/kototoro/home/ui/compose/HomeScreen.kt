@@ -105,6 +105,7 @@ fun HomeScreen(
             ) else "",
             cinemaKind = cinema,
             isPinned = content.id in pinnedResumeIds,
+            canPin = pinnedResumeIds.size < 3,
         )
     }
     val recent = remember(state.recentHistoryItems, state.resumeState, configuration, pinnedResumeIds, journalRevision) {

@@ -52,6 +52,7 @@ data class MediaHomeItem(
     val subtitle: String = "",
     val cinemaKind: CinemaKind? = null,
     val isPinned: Boolean = false,
+    val canPin: Boolean = true,
 )
 
 private fun List<MediaHomeItem>.forHomeKind(kind: HomeMediaKind, cinemaTab: CinemaKind) = when (kind) {
@@ -465,7 +466,7 @@ private fun ResumeMenu(
     onAction: (MediaHomeItem, HomeResumeAction) -> Unit,
 ) {
     DropdownMenu(expanded = expanded, onDismissRequest = onDismiss) {
-        DropdownMenuItem(text = { Text(if (item.isPinned) uiString("unpin") else uiString("pin")) }, onClick = {
+        DropdownMenuItem(enabled = item.isPinned || item.canPin, text = { Text(if (item.isPinned) uiString("unpin") else uiString("pin")) }, onClick = {
             onDismiss()
             onAction(item, if (item.isPinned) HomeResumeAction.UNPIN else HomeResumeAction.PIN)
         })

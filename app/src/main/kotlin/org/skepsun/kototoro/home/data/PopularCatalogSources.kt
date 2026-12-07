@@ -115,21 +115,31 @@ class PopularCatalogSources @Inject constructor(
         preferences.edit().putString("format:${type.name}", name).apply()
     }
 
-    suspend fun copyProgress(previous: Content, target: Content) {
+    private fun matchingChapters(previous: Content, chapterId: Long, target: Content): List<org.skepsun.kototoro.parsers.model.ContentChapter> {
+        val original = previous.chapters.orEmpty().firstOrNull { it.id == chapterId } ?: return emptyList()
+        val title = original.title?.let(::normalizeStrictTitleKey)?.takeIf(String::isNotEmpty)
+        val chapters = target.chapters.orEmpty()
+        val numbered = chapters.filter { original.number > 0 && it.number == original.number && it.volume == original.volume }
+        val candidates = numbered.ifEmpty { chapters.filter { title != null && it.title?.let(::normalizeStrictTitleKey) == title } }
+        return candidates.filter { title != null && it.title?.let(::normalizeStrictTitleKey) == title }.ifEmpty { candidates }
+    }
+
+    suspend fun ambiguousMatches(previous: Content, target: Content): List<org.skepsun.kototoro.parsers.model.ContentChapter> {
+        val dao = database.getHistoryDao()
+        if (previous.id == target.id || dao.findIncludingDeleted(target.id) != null) return emptyList()
+        val original = dao.find(previous.id) ?: return emptyList()
+        return matchingChapters(previous, original.chapterId, target).takeIf { it.size > 1 }.orEmpty()
+    }
+
+    suspend fun copyProgress(previous: Content, target: Content, chapterChoice: Long? = null) {
         val chapters = target.chapters.orEmpty()
         if (previous.id == target.id || chapters.isEmpty()) return
         val history = database.getHistoryDao()
         database.withTransaction {
             if (history.findIncludingDeleted(target.id) != null) return@withTransaction
             val old = history.find(previous.id) ?: return@withTransaction
-            val original = previous.chapters.orEmpty().firstOrNull { it.id == old.chapterId }
-                ?: return@withTransaction
-            val title = original.title?.let(::normalizeStrictTitleKey)?.takeIf(String::isNotEmpty)
-            val numbered = chapters.filter { original.number > 0 && it.number == original.number && it.volume == original.volume }
-            val match = numbered.singleOrNull()
-                ?: numbered.singleOrNull { title != null && it.title?.let(::normalizeStrictTitleKey) == title }
-                ?: chapters.singleOrNull { title != null && it.title?.let(::normalizeStrictTitleKey) == title }
-                ?: return@withTransaction
+            val candidates = matchingChapters(previous, old.chapterId, target)
+            val match = candidates.singleOrNull() ?: candidates.singleOrNull { it.id == chapterChoice } ?: return@withTransaction
             history.upsert(
                 old.copy(
                     mangaId = target.id,

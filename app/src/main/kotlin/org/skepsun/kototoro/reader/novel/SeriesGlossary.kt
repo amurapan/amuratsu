@@ -13,7 +13,16 @@ import org.json.JSONObject
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.reader.novel.tts.model.Token
 
+internal data class GlossaryLinks(val terms: Regex?, val open: (String) -> Unit)
+internal val LocalGlossaryLinks = staticCompositionLocalOf<GlossaryLinks?> { null }
+
 internal class SeriesGlossary(context: Context) {
+    var revision by mutableIntStateOf(0)
+        private set
+    fun terms(book: Long): Regex? {
+        val labels = entries(book).keys().asSequence().filter(String::isNotBlank).sortedByDescending(String::length).toList()
+        return if (labels.isEmpty()) null else Regex(labels.joinToString("|", "(?<![\\p{L}\\p{N}])(?:", ")(?![\\p{L}\\p{N}])", transform = Regex::escape))
+    }
     private val prefs = context.getSharedPreferences("amuratsu_series_glossary", Context.MODE_PRIVATE)
     private fun entries(book: Long) = JSONObject(prefs.getString(book.toString(), "{}") ?: "{}")
     fun lookup(book: Long, term: String) = entries(book).optJSONObject(term)
@@ -21,7 +30,7 @@ internal class SeriesGlossary(context: Context) {
         val words = entries(book)
         if (meaning.isBlank() && pronunciation.isBlank()) words.remove(term)
         else words.put(term, JSONObject().put("note", meaning.trim()).put("voice", pronunciation.trim()))
-        prefs.edit { putString(book.toString(), words.toString()) }
+        prefs.edit { putString(book.toString(), words.toString()) }; revision++
     }
 
     fun spoken(book: Long, tokens: List<Token>): List<Token> {

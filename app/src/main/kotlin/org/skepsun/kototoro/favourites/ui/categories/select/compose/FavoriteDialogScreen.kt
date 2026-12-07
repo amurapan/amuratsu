@@ -100,12 +100,16 @@ fun FavoriteCategoryDialogRoute(
     }
 
     val content by viewModel.content.collectAsStateWithLifecycle()
+    val pending by viewModel.pendingWrites.collectAsStateWithLifecycle()
+    val failed by viewModel.writeFailed.collectAsStateWithLifecycle()
     FavoriteCategoryDialog(
         contentTitle = manga.joinToStringWithLimit(LocalContext.current, 92) { it.title },
         items = content.items,
+        saving = pending > 0,
+        saveFailed = failed,
         onCategoryToggle = viewModel::setChecked,
         onManageCategories = onManageCategories,
-        onDismiss = onDismiss,
+        onDismiss = { if (viewModel.pendingWrites.value == 0) onDismiss() },
         hasHiddenCategories = content.hasHiddenCategories,
         onShowAllCategories = { viewModel.setShowAllCategories(true) },
     )
@@ -120,9 +124,11 @@ fun FavoriteCategoryDialog(
     onDismiss: () -> Unit,
     hasHiddenCategories: Boolean = false,
     onShowAllCategories: () -> Unit = {},
+    saving: Boolean = false,
+    saveFailed: Boolean = false,
 ) {
     AlertDialog(
-        onDismissRequest = onDismiss,
+        onDismissRequest = { if (!saving) onDismiss() },
         title = {
             Text(
                 text = contentTitle,
@@ -132,15 +138,18 @@ fun FavoriteCategoryDialog(
             )
         },
         text = {
-            FavoriteCategoryDialogContent(items, onCategoryToggle, hasHiddenCategories, onShowAllCategories)
+            androidx.compose.foundation.layout.Column {
+                if (saveFailed) Text(stringResource(R.string.library_save_failed), color = MaterialTheme.colorScheme.error)
+                FavoriteCategoryDialogContent(items, onCategoryToggle, hasHiddenCategories, onShowAllCategories)
+            }
         },
         confirmButton = {
-            TvTextButton(onClick = onDismiss) {
+            TvTextButton(onClick = onDismiss, enabled = !saving) {
                 Text(stringResource(R.string.done))
             }
         },
         dismissButton = {
-            TvTextButton(onClick = {
+            TvTextButton(enabled = !saving, onClick = {
                 onDismiss()
                 onManageCategories()
             }) {

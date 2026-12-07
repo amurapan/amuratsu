@@ -29,6 +29,8 @@ class LocalInfoViewModel @Inject constructor(
     private val contentDataRepository: ContentDataRepository,
     private val localContentRepository: LocalMangaRepository,
     private val storageManager: LocalStorageManager,
+    private val receipts: org.skepsun.kototoro.local.data.DownloadReceipts,
+    internal val offline: org.skepsun.kototoro.local.data.OfflineCheck,
     private val deleteReadChaptersUseCase: DeleteReadChaptersUseCase,
 ) : BaseViewModel() {
 
@@ -72,19 +74,37 @@ class LocalInfoViewModel @Inject constructor(
         computeSize()
     }
 
-    fun cleanup() {
-        launchJob(Dispatchers.Default) {
+    internal suspend fun preview() = deleteReadChaptersUseCase.preview(receipts, manga)
+
+    internal fun cleanup(preview: List<Pair<LocalContent, List<org.skepsun.kototoro.local.data.DownloadReceipt>>>) {
+        launchJob(Dispatchers.IO) {
             try {
                 isCleaningUp.value = true
-                val oldSize = size.value
-                val chaptersCount = deleteReadChaptersUseCase.invoke(manga)
+                onCleanedUp.call(deleteReadChaptersUseCase.clean(receipts, preview))
                 computeSize().join()
-                val newSize = size.value
-                onCleanedUp.call(chaptersCount to oldSize - newSize)
-            } finally {
-                isCleaningUp.value = false
-            }
+            } finally { isCleaningUp.value = false }
         }
+    }
+
+    private var localRoot: LocalContent? = null
+    val kept = MutableStateFlow(false)
+    internal fun keep(value: Boolean) {
+        val root = localRoot ?: return
+        receipts.keep(root.toUri().toString(), value)
+        kept.value = value
+    }
+    internal suspend fun verifyDownloads() = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val root = requireNotNull(localRoot)
+        val chapters = localContentRepository.getDetails(root.manga).chapters.orEmpty()
+        offline.check(root.toUri().toString(), chapters)
+    }
+
+    internal suspend fun repair(check: org.skepsun.kototoro.local.data.CheckedDownload) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val root = requireNotNull(localRoot)
+        val work = requireNotNull(localContentRepository.getRemoteContent(root.manga))
+        val chapter = contentDataRepository.findContentById(work.id, withChapters = true)?.chapters.orEmpty()
+            .firstOrNull { it.id == check.receipt.chapter } ?: error("Original chapter unavailable")
+        offline.repair(chapter, check)
     }
 
     private fun computeSize() = launchLoadingJob(Dispatchers.Default) {
@@ -92,6 +112,8 @@ class LocalInfoViewModel @Inject constructor(
         val file = manga.url.toUri().toFileOrNull()
         val resolvedLocal = local ?: file?.let { LocalContent(manga, it) }
         requireNotNull(resolvedLocal)
+        localRoot = resolvedLocal
+        kept.value = receipts.kept(resolvedLocal.toUri().toString())
         path.value = resolvedLocal.storageUri?.toString() ?: resolvedLocal.file.path
         size.value = resolvedLocal.computeStoredSize(context)
         availableSize.value = storageManager.computeAvailableSize()

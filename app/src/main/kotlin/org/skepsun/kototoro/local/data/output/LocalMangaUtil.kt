@@ -10,18 +10,18 @@ class LocalContentUtil(
     private val cacheDir: File,
 ) {
 
-    suspend fun deleteChapters(ids: Set<Long>) {
+    suspend fun deleteChapters(ids: Set<Long>, canRemove: ((Long, UniFile) -> Boolean)? = null) {
         if (file.isDirectory) {
             LocalContentDirOutput(file, manga, cacheDir).use { output ->
                 try {
-                    output.deleteChapters(ids)
+                    output.deleteChapters(ids, canRemove)
                 } finally {
                     // Persist the chapters that were removed even when another one failed,
                     // otherwise the index keeps pointing at files that are already gone.
                     output.finish()
                 }
             }
-        } else {
+        } else if (canRemove == null) {
             LocalContentZipOutput.filterChapters(file, manga, ids, cacheDir)
         }
     }

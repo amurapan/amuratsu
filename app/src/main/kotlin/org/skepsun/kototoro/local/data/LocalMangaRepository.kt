@@ -247,7 +247,7 @@ class LocalMangaRepository @Inject constructor(
         return result
     }
 
-    suspend fun deleteChapters(manga: Content, ids: Set<Long>) = lock.withLock(manga) {
+    suspend fun deleteChapters(manga: Content, ids: Set<Long>, canRemove: ((Long, UniFile) -> Boolean)? = null) = lock.withLock(manga) {
         val subject = if (manga.isLocal) {
             org.skepsun.kototoro.local.domain.model.LocalContent(manga)
         } else {
@@ -259,7 +259,7 @@ class LocalMangaRepository @Inject constructor(
             "Cannot resolve local content URI: ${subject.toUri()}"
         }
         try {
-            LocalContentUtil(subject.manga, root, App.getInstance().cacheDir).deleteChapters(ids)
+            LocalContentUtil(subject.manga, root, App.getInstance().cacheDir).deleteChapters(ids, canRemove)
         } finally {
             // Refresh the cached library entry after a partial failure too, so the details page
             // stops offering chapters whose files were already removed.

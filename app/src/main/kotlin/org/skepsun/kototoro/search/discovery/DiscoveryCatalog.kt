@@ -5,6 +5,7 @@ import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import okhttp3.HttpUrl.Companion.toHttpUrl
+import okhttp3.HttpUrl.Companion.toHttpUrlOrNull
 import okhttp3.OkHttpClient
 import okhttp3.Request
 import org.json.JSONArray
@@ -17,9 +18,52 @@ import java.io.IOException
 class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<OkHttpClient>) {
     private val http by lazy { client.get().newBuilder().callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build() }
 
+
+    internal suspend fun sharedTitle(link: String): DiscoveryTitle? = withContext(Dispatchers.IO) {
+        val uri = link.toHttpUrlOrNull() ?: return@withContext null
+        val parts = uri.pathSegments
+        val host = uri.host.removePrefix("www.")
+        val id = parts.getOrNull(1)?.takeIf { it.length in 1..12 && it.all(Char::isDigit) }
+        val format: DiscoveryFormat
+        val endpoint = when {
+            host == "gutenberg.org" && parts.firstOrNull() == "ebooks" && id != null -> {
+                format = DiscoveryFormat.BOOKS
+                "https://gutendex.com/books/$id"
+            }
+            host == "tvmaze.com" && parts.firstOrNull() == "shows" && id != null -> {
+                format = DiscoveryFormat.SERIES
+                "https://api.tvmaze.com/shows/$id"
+            }
+            host in setOf("en.wikipedia.org", "ru.wikipedia.org") && parts.size == 2 && parts[0] == "wiki" -> {
+                format = DiscoveryFormat.MOVIES
+                "https://$host/w/api.php".toHttpUrl().newBuilder().addQueryParameter("action", "query")
+                    .addQueryParameter("prop", "info|description|pageimages").addQueryParameter("inprop", "url")
+                    .addQueryParameter("format", "json").addQueryParameter("redirects", "1")
+                    .addQueryParameter("titles", parts[1]).build().toString()
+            }
+            else -> return@withContext null
+        }
+        val request = Request.Builder().url(endpoint).header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
+        val data = http.newCall(request).await().use { if (!it.isSuccessful) return@withContext null; JSONObject(it.body.string()) }
+        val work = when (format) {
+            DiscoveryFormat.BOOKS -> DiscoveryTitle(format, data.text("title"), credit = data.optJSONArray("authors")?.optJSONObject(0)?.text("name").orEmpty(),
+                cover = data.optJSONObject("formats")?.text("image/jpeg"), url = "https://www.gutenberg.org/ebooks/$id")
+            DiscoveryFormat.SERIES -> DiscoveryTitle(format, data.text("name"), credit = data.text("premiered").take(4),
+                cover = data.optJSONObject("image")?.text("medium"), url = data.text("url"))
+            else -> {
+                val pages = data.optJSONObject("query")?.optJSONObject("pages") ?: return@withContext null
+                val film = pages.keys().asSequence().firstOrNull()?.let(pages::optJSONObject) ?: return@withContext null
+                val description = film.text("description")
+                if (listOf(" film", "movie", "фильм").none { description.contains(it, ignoreCase = true) }) return@withContext null
+                DiscoveryTitle(format, film.text("title"), credit = description, cover = film.optJSONObject("thumbnail")?.text("source"), url = film.text("fullurl"))
+            }
+        }
+        work.takeIf { it.name.isNotBlank() && !it.url.isNullOrBlank() }
+    }
+
     internal suspend fun related(work: DiscoveryTitle): List<RelatedEdition> = withContext(Dispatchers.IO) {
         val id = work.trackingId ?: return@withContext emptyList()
-        val kind = if (work.format == DiscoveryFormat.ANIME) "animes" else "mangas"
+        val kind = when (work.format) { DiscoveryFormat.ANIME -> "animes"; DiscoveryFormat.NOVELS -> "ranobe"; else -> "mangas" }
         val request = Request.Builder().url("https://shikimori.io/api/$kind/$id/related")
             .header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
         val array = http.newCall(request).await().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); JSONArray(it.body.string()) }
@@ -36,7 +80,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                 val date = entry.text("aired_on")
                 val title = DiscoveryTitle(format, entry.text("name"), entry.text("russian"), date.take(4),
                     cover = entry.optJSONObject("image")?.text("preview")?.takeIf { it.startsWith("/") }?.let { "https://shikimori.io$it" },
-                    url = "https://shikimori.io$path", trackingId = entry.optLong("id").takeIf { it > 0 && format != DiscoveryFormat.NOVELS })
+                    url = "https://shikimori.io$path", trackingId = entry.optLong("id").takeIf { it > 0 })
                 add(RelatedEdition(title, rel.text("relation"), date))
             }
         }.distinctBy { it.title.url }
@@ -78,7 +122,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                     addQueryParameter("gsrlimit", "12")
                     addQueryParameter("format", "json")
                     addQueryParameter("formatversion", "2")
-                    addQueryParameter("prop", "info|pageimages")
+                    addQueryParameter("prop", "info|pageimages|description")
                     addQueryParameter("inprop", "url")
                     addQueryParameter("piprop", "thumbnail")
                     addQueryParameter("pithumbsize", "160")
@@ -103,7 +147,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                 val title = when (format) {
                     DiscoveryFormat.ANIME, DiscoveryFormat.MANGA, DiscoveryFormat.NOVELS -> DiscoveryTitle(
                         format, item.optString("name"), item.optString("russian"),
-                        trackingId = item.optLong("id").takeIf { it > 0 && format != DiscoveryFormat.NOVELS },
+                        trackingId = item.optLong("id").takeIf { it > 0 },
                         credit = item.text("aired_on").take(4),
                         cover = item.optJSONObject("image")?.text("preview")?.takeIf { it.startsWith("/") }?.let { "https://shikimori.io$it" },
                         url = item.text("url").takeIf { it.startsWith("/") }?.let { "https://shikimori.io$it" },
@@ -115,7 +159,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                         url = "https://www.gutenberg.org/ebooks/${item.getInt("id")}",
                     )
                     DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("title"),
-                        credit = "Wikipedia", cover = item.optJSONObject("thumbnail")?.text("source"), url = item.text("fullurl"))
+                        credit = item.text("description").ifBlank { "Wikipedia" }, cover = item.optJSONObject("thumbnail")?.text("source"), url = item.text("fullurl"))
                     else DiscoveryTitle(format, item.label("im:name"), credit = item.label("im:releaseDate").take(4),
                         cover = item.optJSONArray("im:image")?.optJSONObject(2)?.text("label"), url = item.label("id"))
                     DiscoveryFormat.SERIES -> (item.optJSONObject("show") ?: item).let { show ->

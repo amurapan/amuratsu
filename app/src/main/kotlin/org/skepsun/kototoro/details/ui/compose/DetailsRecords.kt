@@ -69,6 +69,10 @@ internal fun ReadingRecordSheet(
     statsViewModel: ContentStatsViewModel?,
     snapshot: ReadingRecordSnapshot,
     readChapterIds: Set<Long>,
+    attachments: org.skepsun.kototoro.local.data.ReleaseAttachments,
+    changes: List<org.skepsun.kototoro.search.discovery.VisitChange>,
+    searchQuotes: suspend (String) -> List<org.skepsun.kototoro.reader.translate.data.QuotePage>,
+    openQuote: (org.skepsun.kototoro.reader.translate.data.QuotePage) -> Unit,
     passes: List<org.skepsun.kototoro.readingrecord.data.ReadingPassEntity>,
     onNewPass: suspend () -> Boolean,
     chapterTitle: (Long) -> String,
@@ -92,6 +96,33 @@ internal fun ReadingRecordSheet(
             }
         }, enabled = !saving) { Text(stringResource(R.string.pass_start)) } },
         dismissButton = { androidx.compose.material3.TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } })
+    var attaching by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (attaching) {
+        ReleaseAttachmentDialog(manga, attachments, chapterTitle) { attaching = false }
+        return
+    }
+    var searchingQuotes by remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (searchingQuotes) {
+        var query by remember { androidx.compose.runtime.mutableStateOf("") }
+        val matches by androidx.compose.runtime.produceState(initialValue = emptyList<org.skepsun.kototoro.reader.translate.data.QuotePage>(), key1 = query) {
+            value = emptyList()
+            if (query.trim().length >= 2) { kotlinx.coroutines.delay(220); value = searchQuotes(query) }
+        }
+        androidx.compose.material3.AlertDialog(onDismissRequest = { searchingQuotes = false },
+            title = { Text(stringResource(R.string.ocr_find_quote)) }, text = {
+                Column {
+                    androidx.compose.material3.OutlinedTextField(query, { query = it }, singleLine = true,
+                        label = { Text(stringResource(R.string.ocr_words)) })
+                    if (matches.isEmpty()) Text(stringResource(R.string.ocr_scope))
+                    LazyColumn { items(matches) { quote ->
+                        androidx.compose.material3.TextButton({ openQuote(quote) }) {
+                            Column { Text(chapterTitle(quote.chapter) + " · " + (quote.page + 1)); Text(quote.quote) }
+                        }
+                    } }
+                }
+            }, confirmButton = { androidx.compose.material3.TextButton({ searchingQuotes = false }) { Text(stringResource(R.string.close)) } })
+        return
+    }
     var club by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
     if (club) {
         ReadingClubDialog(manga, readChapterIds, chapterTitle) { club = false }
@@ -170,6 +201,24 @@ internal fun ReadingRecordSheet(
                         lastReadAt = lastReadAt,
                         progress = progress,
                     )
+                }
+                if (!manga.chapters.isNullOrEmpty()) item {
+                    androidx.compose.material3.TextButton({ attaching = true }) { Text(stringResource(R.string.release_attach_file)) }
+                }
+                if (changes.isNotEmpty()) {
+                    item { Text(stringResource(R.string.release_visit_changes), style = MaterialTheme.typography.titleMedium) }
+                    items(changes) { change ->
+                        val kind = when (change.type) {
+                            "audio" -> R.string.release_new_audio
+                            "subs" -> R.string.release_new_subtitles
+                            else -> R.string.release_new_chapter
+                        }
+                        Text(listOf(stringResource(kind), chapterTitle(change.chapter), change.label)
+                            .filter(String::isNotBlank).joinToString(" · "))
+                    }
+                }
+                if (manga.source.contentType?.name !in setOf("VIDEO", "NOVEL")) item {
+                    androidx.compose.material3.TextButton({ searchingQuotes = true }) { Text(stringResource(R.string.ocr_find_quote)) }
                 }
                 item { androidx.compose.material3.TextButton({ club = true }) { Text(stringResource(R.string.reading_club)) } }
                 if (progress > 0 || passes.isNotEmpty()) item {

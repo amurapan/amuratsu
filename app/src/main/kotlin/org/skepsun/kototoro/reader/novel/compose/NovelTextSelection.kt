@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.gestures.awaitEachGesture
 import androidx.compose.foundation.gestures.awaitFirstDown
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -163,6 +164,7 @@ internal fun NovelSelectionContainer(
 @Composable
 internal fun NovelMarkingText(
     text: AnnotatedString,
+    footnotes: List<org.skepsun.kototoro.local.epub.EpubFootnote> = emptyList(),
     style: TextStyle,
     textAlign: TextAlign,
     sourceRange: IntRange?,
@@ -174,6 +176,34 @@ internal fun NovelMarkingText(
     var layoutResult by remember { mutableStateOf<TextLayoutResult?>(null) }
     var textCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
     val currentLayoutResult by rememberUpdatedState(layoutResult)
+    var openedNote by remember(text) { mutableStateOf<org.skepsun.kototoro.local.epub.EpubFootnote?>(null) }
+    openedNote?.let { note ->
+        androidx.compose.material3.AlertDialog(onDismissRequest = { openedNote = null },
+            title = { androidx.compose.material3.Text(note.marker) },
+            text = { androidx.compose.material3.Text(note.body, Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) },
+            confirmButton = { androidx.compose.material3.TextButton({ openedNote = null }) {
+                androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(org.skepsun.kototoro.R.string.close))
+            } })
+    }
+    val glossary = org.skepsun.kototoro.reader.novel.LocalGlossaryLinks.current
+    val linked = remember(text, footnotes, glossary) {
+        if (footnotes.isEmpty() && glossary?.terms == null) text else AnnotatedString.Builder(text).apply {
+            glossary?.terms?.findAll(text.text)?.forEach { hit ->
+                addLink(androidx.compose.ui.text.LinkAnnotation.Clickable("glossary/" + hit.value,
+                    androidx.compose.ui.text.TextLinkStyles(style = androidx.compose.ui.text.SpanStyle(
+                        textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)),
+                    linkInteractionListener = { glossary.open(hit.value) }), hit.range.first, hit.range.last + 1)
+            }
+            footnotes.forEachIndexed { index, note ->
+                for (pos in note.offsets(text.text)) {
+                    addLink(androidx.compose.ui.text.LinkAnnotation.Clickable("note-$index",
+                        androidx.compose.ui.text.TextLinkStyles(style = androidx.compose.ui.text.SpanStyle(
+                            textDecoration = androidx.compose.ui.text.style.TextDecoration.Underline)),
+                        linkInteractionListener = { openedNote = note }), pos, pos + note.marker.length)
+                }
+            }
+        }.toAnnotatedString()
+    }
     val clickModifier = if (markings.isEmpty()) {
         Modifier
     } else {
@@ -226,7 +256,7 @@ internal fun NovelMarkingText(
         }
     }
     androidx.compose.material3.Text(
-        text = text,
+        text = linked,
         style = style,
         textAlign = textAlign,
         modifier = modifier

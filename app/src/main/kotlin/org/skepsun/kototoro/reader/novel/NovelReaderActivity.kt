@@ -192,6 +192,7 @@ class NovelReaderActivity :
         }
     }
 
+    @Inject lateinit var releaseAttachments: org.skepsun.kototoro.local.data.ReleaseAttachments
     @Inject
     lateinit var mangaRepositoryFactory: ContentRepository.Factory
 
@@ -888,6 +889,9 @@ class NovelReaderActivity :
                     null
                 }
                 CompositionLocalProvider(
+                    LocalGlossaryLinks provides androidx.compose.runtime.remember(manga.id, seriesGlossary.revision) {
+                        GlossaryLinks(seriesGlossary.terms(manga.id)) { glossaryTerm.value = it }
+                    },
                     LocalLiquidGlassBackdrop provides readerBackdrop,
                     LocalLiquidGlassLayerBackdrop provides readerBackdrop,
                 ) {
@@ -2932,6 +2936,11 @@ class NovelReaderActivity :
         chapterLoadJob?.cancel()
         chapterLoadJob = lifecycleScope.launch(org.skepsun.kototoro.core.parser.legado.RequestPriority(org.skepsun.kototoro.core.parser.legado.RequestPriority.FOREGROUND)) {
             try {
+                releaseAttachments.novelText(manga.id, chapter.id)?.let { text ->
+                    showLoading(false)
+                    renderChapter(index, chapter, text)
+                    return@launch
+                }
                 // Determine if we need to show the loading spinner
                 val needsLoading = !chapter.url.startsWith("epub://") &&
                                   !chapter.url.contains("#chapter/") &&
@@ -3360,7 +3369,12 @@ class NovelReaderActivity :
 
     /** Reads an EPUB chapter's own styles (its style sheets) for the reader, when book layout is on. */
     private fun loadBookStyles(chapterId: Long, epubFile: java.io.File?, chapterHref: String?) {
-        if (epubFile == null || chapterHref == null || !readerSettings.useBookStyles) return
+        if (epubFile == null || chapterHref == null) return
+        if (chapterId !in composeReaderViewModel.uiState.value.footnotes) lifecycleScope.launch(Dispatchers.IO) {
+            val notes = runCatching { org.skepsun.kototoro.local.epub.EpubFootnotes.load(epubFile, chapterHref) }.getOrDefault(emptyList())
+            withContext(Dispatchers.Main) { composeReaderViewModel.publishFootnotes(chapterId, notes) }
+        }
+        if (!readerSettings.useBookStyles) return
         if (composeReaderViewModel.uiState.value.bookStyles.containsKey(chapterId)) return
         lifecycleScope.launch(Dispatchers.IO) {
             val styles = org.skepsun.kototoro.local.epub.EpubChapterStyles.load(epubFile, chapterHref) ?: return@launch
@@ -4320,6 +4334,13 @@ class NovelReaderActivity :
 
         lifecycleScope.launch(Dispatchers.IO + org.skepsun.kototoro.core.parser.legado.RequestPriority(org.skepsun.kototoro.core.parser.legado.RequestPriority.BACKGROUND)) {
             try {
+                releaseAttachments.novelText(manga.id, chapter.id)?.let { text ->
+                    withContext(Dispatchers.Main) {
+                        publishComposeBoundary(NovelChapterData(index, text, null, null))
+                        if (isPrevious) isLoadingPrevious = false else isLoadingNext = false
+                    }
+                    return@launch
+                }
                 // If it's an EPUB chapter, load using EpubLoader
                 if (chapter.url.contains("#chapter/") || chapter.url.startsWith("epub://")) {
                     val result = epubInternalChapterLoader.loadEpubInternalChapter(chapter)

@@ -29,7 +29,7 @@ class FavouriteContentResolver @Inject constructor(
      */
     suspend fun resolveByDisplayMangaIds(displayMangaIds: Collection<Long>): List<Content> =
         withContext(Dispatchers.Default) {
-            val ids = displayMangaIds.filterTo(ArrayList(displayMangaIds.size)) { it > 0L }
+            val ids = displayMangaIds
             if (ids.isEmpty()) {
                 return@withContext emptyList()
             }

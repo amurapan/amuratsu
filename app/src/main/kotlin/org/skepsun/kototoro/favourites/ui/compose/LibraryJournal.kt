@@ -29,8 +29,8 @@ internal class LibraryJournal(context: Context) {
         val next = change(queue()).distinct()
         prefs.edit { putString("queue", next.joinToString(",")) }
     }
-    fun snooze(id: Long, days: Int) = prefs.edit {
-        putLong("until:$id", System.currentTimeMillis() + days * 86_400_000L)
+    fun snoozeUntil(id: Long, date: java.time.LocalDate) = prefs.edit {
+        putLong("until:$id", date.atStartOfDay(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli())
     }
     fun hidden(id: Long) = prefs.getLong("until:$id", 0L) > System.currentTimeMillis()
 }

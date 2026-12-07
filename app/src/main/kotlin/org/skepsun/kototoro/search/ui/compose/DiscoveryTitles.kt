@@ -79,6 +79,22 @@ internal fun DiscoveryTitleSheet(
         DiscoveryTitleSheet(match, router, { related = null }, onFind)
         return
     }
+    var choosingDate by remember(item) { mutableStateOf(false) }
+    if (choosingDate) {
+        val today = java.time.LocalDate.now()
+        val picker = rememberDatePickerState(initialSelectedDateMillis = today.plusDays(7)
+            .atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli())
+        val until = picker.selectedDateMillis?.let { java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneOffset.UTC).toLocalDate() }
+        DatePickerDialog(onDismissRequest = { choosingDate = false }, confirmButton = {
+            TextButton(enabled = until != null && until > today, onClick = {
+                until?.let { journal.snoozeUntil(item.libraryContent().id, it) }
+                onDismiss()
+            }) { Text(stringResource(R.string.done)) }
+        }, dismissButton = { TextButton({ choosingDate = false }) { Text(stringResource(android.R.string.cancel)) } }) {
+            DatePicker(picker)
+        }
+        return
+    }
     var editions by remember(item) { mutableStateOf(false) }
     if (editions) {
         AdaptationsDialog(item, androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(), router, onFind) { editions = false }
@@ -127,8 +143,8 @@ internal fun DiscoveryTitleSheet(
                     }
                 }
             }
-            if (item in discoveryPicks) TextButton(onClick = { journal.snooze(item.libraryContent().id, 7); onDismiss() }) {
-                Text(stringResource(R.string.catalog_snooze_week))
+            if (item in discoveryPicks) TextButton(onClick = { choosingDate = true }) {
+                Text(stringResource(R.string.catalog_snooze_until))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = {

@@ -39,6 +39,7 @@ data class NovelComposeReaderUiState(
     val chapterTitle: String = "",
     val content: String = "",
     /** EPUB chapters' own styles by chapter id, matched to their paragraphs while laying them out. */
+    val footnotes: Map<Long, List<org.skepsun.kototoro.local.epub.EpubFootnote>> = emptyMap(),
     val bookStyles: Map<Long, NovelStyledText> = emptyMap(),
     val replaceRulesEnabled: Boolean = true,
     val replaceRules: List<ReplaceRule> = emptyList(),
@@ -448,6 +449,12 @@ class NovelComposeReaderViewModel @Inject constructor() : ViewModel() {
                 if (chapter.chapterIndex == state.chapterIndex) chapter.copy(translation = translation) else chapter
             },
         )
+    }
+
+    fun publishFootnotes(chapterId: Long, notes: List<org.skepsun.kototoro.local.epub.EpubFootnote>) {
+        val state = _uiState.value
+        val nearby = state.footnotes.filterKeys { key -> key == state.chapterId || state.continuousChapters.any { it.chapterId == key } }
+        _uiState.value = state.copy(footnotes = nearby + (chapterId to notes))
     }
 
     fun publishBookStyles(chapterId: Long, styles: NovelStyledText) {

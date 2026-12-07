@@ -957,14 +957,15 @@ class DefaultTrackingSiteDiscoveryService @Inject constructor(
 
         val isAnime = url?.contains("/animes/") == true
 
-        val info = if (isAnime) {
+        val novel = url?.contains("/ranobe/") == true
+        val info = if (novel) shikimoriRepository.getNovelInfo(remoteId) else if (isAnime) {
             shikimoriRepository.getAnimeInfo(remoteId)
         } else {
             shikimoriRepository.getContentInfo(remoteId)
         }
         return info.toTrackingDetails(
             service = ScrobblerService.SHIKIMORI,
-            contentType = if (isAnime) org.skepsun.kototoro.parsers.model.ContentType.VIDEO else org.skepsun.kototoro.parsers.model.ContentType.MANGA,
+            contentType = if (novel) org.skepsun.kototoro.parsers.model.ContentType.NOVEL else if (isAnime) org.skepsun.kototoro.parsers.model.ContentType.VIDEO else org.skepsun.kototoro.parsers.model.ContentType.MANGA,
         )
     }
 

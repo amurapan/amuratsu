@@ -1017,6 +1017,8 @@ fun ComposeSceneWebtoonReader(
                 }
             }
         }
+        WebtoonPageNavigator(pages, settledLowerIndex()..settledUpperIndex(), imagePipeline, imageLoader,
+            Modifier.align(Alignment.CenterEnd)) { navigateToPagePosition(it, smooth = false) }
         WebtoonPullFeedback(
             progress = if (pullThresholdPx > 0f) pullState.topDistancePx / pullThresholdPx else 0f,
             text = stringResource(if (canGoPreviousChapter) R.string.pull_to_prev_chapter else R.string.pull_top_no_prev),

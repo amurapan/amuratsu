@@ -186,6 +186,7 @@ class DownloadWorker @AssistedInject constructor(
     private val mangaDatabase: org.skepsun.kototoro.core.db.MangaDatabase,
     private val epubStorageManager: org.skepsun.kototoro.local.epub.EpubStorageManager,
     private val localStorageManager: org.skepsun.kototoro.local.data.LocalStorageManager,
+    private val downloadReceipts: org.skepsun.kototoro.local.data.DownloadReceipts,
     private val videoDownloadIndex: VideoDownloadIndex,
     private val torrentStreamService: TorrentStreamService,
     private val translationProcessor: ReaderPageTranslationProcessor,
@@ -488,6 +489,12 @@ class DownloadWorker @AssistedInject constructor(
                     format = downloadFormat,
                     cacheDir = applicationContext.cacheDir,
                 )
+                (output as? LocalContentDirOutput)?.let { directory ->
+                    directory.onDownloadWritten = { chapterId, target, original ->
+                        runCatching { downloadReceipts.record(directory.rootFile.uri.toString(), chapterId, target, original) }
+                            .onFailure { Log.w("DownloadWorker", "Unable to save download receipt", it) }
+                    }
+                }
                 val coverUrl = executionDetails.largeCoverUrl.ifNullOrEmpty { executionDetails.coverUrl }
                 if (!coverUrl.isNullOrEmpty()) {
                     downloadFile(repo, coverUrl, destination, isCover = true).let { file ->

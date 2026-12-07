@@ -863,6 +863,8 @@ fun ComposeWebtoonReader(
                 }
             }
         }
+        WebtoonPageNavigator(pages, visiblePageRange, imagePipeline, imageLoader,
+            Modifier.align(Alignment.CenterEnd)) { webtoonNavigationScope.launch { listState.scrollToItem(it) } }
         WebtoonPullFeedback(
             progress = if (pullThresholdPx > 0f) pullState.topDistancePx / pullThresholdPx else 0f,
             text = stringResource(if (canGoPreviousChapter) R.string.pull_to_prev_chapter else R.string.pull_top_no_prev),
@@ -948,6 +950,7 @@ private fun ComposeWebtoonPage(
             ReaderPageLoading(progress = null)
         } else if (renderError != null) {
             ReaderPageError(
+                page = page,
                 cause = renderError!!,
                 onRetry = { onRetryError(renderError!!) { retryKey++ } },
                 resolveStringId = resolveErrorStringId(renderError!!),
@@ -1093,6 +1096,7 @@ private fun ComposeWebtoonPage(
                 onImageError = { renderError = it },
             )
             is ComposeReaderImageState.Failed -> ReaderPageError(
+                page = page,
                 cause = value.cause,
                 onRetry = { onRetryError(value.cause) { retryKey++ } },
                 resolveStringId = resolveErrorStringId(value.cause),

@@ -58,6 +58,36 @@ class ObservedTracks @Inject constructor(@ApplicationContext context: Context) {
             subtitleLanguages = (title.subtitleLanguages + known("subs")).distinct())
     }
 
+    internal fun visit(work: org.skepsun.kototoro.parsers.model.Content): List<VisitChange> {
+        val chapters = work.chapters.orEmpty()
+        if (chapters.isEmpty()) return emptyList()
+        val key = "visit/${work.id}"
+        return synchronized(preferences) {
+            val previous = preferences.getStringSet(key, null)
+            val next = mutableSetOf<String>()
+            val added = mutableListOf<VisitChange>()
+            fun track(token: String, change: () -> VisitChange) {
+                next.add(token)
+                if (previous != null && token !in previous) added.add(change())
+            }
+            chapters.forEach { chapter ->
+                track("chapter/${chapter.id}") { VisitChange(chapter.id) }
+                for (type in listOf("audio", "subs")) {
+                    for (label in labels(work.id, chapter.id, type)) {
+                        track("$type/${chapter.id}/$label") { VisitChange(chapter.id, type, label) }
+                    }
+                }
+            }
+            // An incomplete source response must never announce an old chapter as new later.
+            if (previous == null || !previous.containsAll(next)) {
+                preferences.edit().putStringSet(key, previous.orEmpty() + next).apply()
+            }
+            added
+        }
+    }
+
     internal fun labels(work: Long, episode: Long, type: String): Set<String> =
         preferences.getStringSet("$type/$work/$episode", emptySet()).orEmpty()
 }
+
+internal data class VisitChange(val chapter: Long, val type: String = "chapter", val label: String = "")

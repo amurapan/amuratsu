@@ -45,6 +45,7 @@ class DataCleanupSettingsViewModel @Inject constructor(
     private val searchRepository: ContentSearchRepository,
     private val trackingRepository: TrackingRepository,
     private val cookieJar: MutableCookieJar,
+    private val receipts: org.skepsun.kototoro.local.data.DownloadReceipts,
     private val deleteReadChaptersUseCase: DeleteReadChaptersUseCase,
     private val localContentRepository: LocalMangaRepository,
     private val mangaDataRepositoryProvider: Provider<ContentDataRepository>,
@@ -238,14 +239,14 @@ class DataCleanupSettingsViewModel @Inject constructor(
         sourceName = LocalVideoSource.name,
     )
 
-    fun cleanupChapters() {
+    internal suspend fun previewCleanup() = deleteReadChaptersUseCase.preview(receipts)
+
+    internal fun cleanupChapters(preview: List<Pair<org.skepsun.kototoro.local.domain.model.LocalContent,
+        List<org.skepsun.kototoro.local.data.DownloadReceipt>>>) {
         launchJob(Dispatchers.Default) {
             try {
                 loadingKeys.update { it + AppSettings.KEY_CHAPTERS_CLEAR }
-                val oldSize = storageManager.computeStorageSize()
-                val chaptersCount = deleteReadChaptersUseCase.invoke()
-                val newSize = storageManager.computeStorageSize()
-                onChaptersCleanedUp.call(chaptersCount to oldSize - newSize)
+                onChaptersCleanedUp.call(deleteReadChaptersUseCase.clean(receipts, preview))
                 onStorageChanged.call(Unit)
             } finally {
                 loadingKeys.update { it - AppSettings.KEY_CHAPTERS_CLEAR }

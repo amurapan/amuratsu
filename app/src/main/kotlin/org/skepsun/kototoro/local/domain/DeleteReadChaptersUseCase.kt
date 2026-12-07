@@ -1,11 +1,6 @@
 package org.skepsun.kototoro.local.domain
 
 import kotlinx.coroutines.Dispatchers
-import kotlinx.coroutines.flow.buffer
-import kotlinx.coroutines.flow.channelFlow
-import kotlinx.coroutines.flow.fold
-import kotlinx.coroutines.flow.map
-import kotlinx.coroutines.launch
 import org.skepsun.kototoro.core.model.ids
 import org.skepsun.kototoro.core.model.isLocal
 import org.skepsun.kototoro.core.parser.ContentRepository
@@ -40,38 +35,44 @@ class DeleteReadChaptersUseCase @Inject constructor(
         return task.chaptersIds.size
     }
 
-    suspend operator fun invoke(): Int {
-        val list = localContentRepository.getAll()
-        if (list.isEmpty()) {
-            return 0
+    internal suspend fun preview(receipts: org.skepsun.kototoro.local.data.DownloadReceipts, only: Content? = null):
+        List<Pair<LocalContent, List<org.skepsun.kototoro.local.data.DownloadReceipt>>> = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val works = only?.let(::listOf) ?: localContentRepository.getAll()
+        works.mapNotNull { work ->
+            val local = if (work.isLocal) LocalContent(work) else localContentRepository.findSavedContent(work)
+            local ?: return@mapNotNull null
+            val root = local.toUri().toString()
+            if (receipts.kept(root)) return@mapNotNull null
+            val downloaded = getLocalChapters(local).mapNotNull { receipts.find(root, it.id) }
+            if (downloaded.isEmpty()) return@mapNotNull null
+            val read = getDeletionTask(local)?.chaptersIds.orEmpty()
+            val verified = downloaded.filter { it.chapter in read && runCatching { receipts.unchanged(it) }.getOrDefault(false) }
+            if (verified.isEmpty()) null else local to verified
         }
-        return channelFlow {
-            for (manga in list) {
-                launch(Dispatchers.Default) {
-                    val task = runCatchingCancellable {
-                        val localContent = if (manga.isLocal) {
-                            LocalContent(manga)
-                        } else {
-                            localContentRepository.findSavedContent(manga)
-                        }
-                        localContent?.let { getDeletionTask(it) }
-                    }.onFailure {
-                        it.printStackTraceDebug()
-                    }.getOrNull()
-                    if (task != null) {
-                        send(task)
-                    }
-                }
-            }
-        }.buffer().map {
-            runCatchingCancellable {
-                localContentRepository.deleteChapters(it.manga.manga, it.chaptersIds)
-                it.chaptersIds.size
-            }.onFailure {
-                it.printStackTraceDebug()
-            }.getOrDefault(0)
-        }.fold(0) { acc, x -> acc + x }
     }
+
+    internal suspend fun clean(receipts: org.skepsun.kototoro.local.data.DownloadReceipts,
+        preview: List<Pair<LocalContent, List<org.skepsun.kototoro.local.data.DownloadReceipt>>>): Pair<Int, Long> =
+        kotlinx.coroutines.withContext(Dispatchers.IO) {
+            var count = 0
+            var bytes = 0L
+            for ((local, shown) in preview) {
+                if (receipts.kept(local.toUri().toString())) continue
+                val read = getDeletionTask(local)?.chaptersIds.orEmpty()
+                val valid = shown.filter { it.chapter in read && receipts.find(it.root, it.chapter) == it &&
+                    runCatching { receipts.unchanged(it) }.getOrDefault(false) }
+                if (valid.isEmpty()) continue
+                val verified = valid.associateBy { it.chapter }
+                localContentRepository.deleteChapters(local.manga, verified.keys) { id, file ->
+                    val recorded = verified[id]
+                    recorded != null && file.uri.toString() == recorded.uri && !receipts.kept(recorded.root)
+                }
+                val removed = valid.filter { receipts.file(it.uri)?.exists() == false }.distinctBy { it.uri }
+                count += removed.size
+                bytes += removed.sumOf { it.bytes }
+            }
+            count to bytes
+        }
 
     private suspend fun getDeletionTask(manga: LocalContent): DeletionTask? {
         val history = historyRepository.getOne(manga.manga) ?: return null

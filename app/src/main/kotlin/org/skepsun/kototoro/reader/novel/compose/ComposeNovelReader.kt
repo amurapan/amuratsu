@@ -271,6 +271,7 @@ fun ComposeNovelChapter(
     listState: LazyListState? = null,
     markingHighlightRange: IntRange? = null,
     markingHighlightText: String? = null,
+    footnotes: List<org.skepsun.kototoro.local.epub.EpubFootnote> = emptyList(),
     bookStyles: NovelStyledText? = null,
     modifier: Modifier = Modifier,
 ) {
@@ -376,6 +377,7 @@ fun ComposeNovelChapter(
                         if (block.translation == null) {
                             if (block.inlineImages.isEmpty()) {
                                 NovelMarkingText(
+                                footnotes = footnotes,
                                     text = highlightedNovelText(
                                         text = styledBlocks[block.key]?.toAnnotatedString(style) ?: AnnotatedString(original),
                                         sourceRange = block.sourceRange,
@@ -476,6 +478,7 @@ private fun ComposeNovelChapterWindow(
     markingHighlightRange: IntRange? = null,
     markingHighlightText: String? = null,
     activeChapterId: Long = 0L,
+    footnotes: Map<Long, List<org.skepsun.kototoro.local.epub.EpubFootnote>> = emptyMap(),
     bookStyles: Map<Long, NovelStyledText> = emptyMap(),
 ) {
     val palette = novelReaderPalette(settings.themePreset, isSystemInDarkTheme())
@@ -604,6 +607,7 @@ private fun ComposeNovelChapterWindow(
                         )
                         if (block.translation == null) {
                             if (block.inlineImages.isEmpty()) NovelMarkingText(
+                                footnotes = footnotes[item.chapter.chapterId].orEmpty(),
                                 text = highlightedNovelText(
                                     text = styledBlocks["${item.chapter.chapterIndex}:${block.key}"]
                                         ?.toAnnotatedString(style) ?: AnnotatedString(original),
@@ -928,6 +932,7 @@ fun ComposeNovelReaderRoute(
                     markingHighlightRange = state.markingHighlightRange,
                     markingHighlightText = state.markingHighlightText,
                     activeChapterId = state.chapterId,
+                    footnotes = state.footnotes,
                     bookStyles = state.bookStyles,
                 )
             } else {
@@ -949,6 +954,7 @@ fun ComposeNovelReaderRoute(
                     listState = listState,
                     markingHighlightRange = state.markingHighlightRange,
                     markingHighlightText = state.markingHighlightText,
+                    footnotes = state.footnotes[state.chapterId].orEmpty(),
                     bookStyles = state.bookStyles[state.chapterId],
                     modifier = modifier,
                 )
@@ -1966,6 +1972,7 @@ private fun ComposeNovelPagedChapter(
                             renderedText = page.value.text,
                         ) {
                             NovelMarkingText(
+                                footnotes = state.footnotes[page.chapterId].orEmpty(),
                                 text = highlightedNovelText(
                                     // The page's own styled text, so the book's layout survives the highlighting.
                                     text = page.value,

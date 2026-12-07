@@ -1,6 +1,9 @@
 package org.skepsun.kototoro.local.ui.info.compose
 
 import android.widget.Toast
+import androidx.compose.runtime.*
+import kotlinx.coroutines.launch
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -73,12 +76,59 @@ fun LocalInfoDialogRoute(
     val availableSize by viewModel.availableSize.collectAsStateWithLifecycle()
     val isCleaningUp by viewModel.isCleaningUp.collectAsStateWithLifecycle()
 
+    val scope = rememberCoroutineScope()
+    val kept by viewModel.kept.collectAsStateWithLifecycle()
+    var checking by remember { mutableStateOf(false) }
+    var results by remember { mutableStateOf<List<org.skepsun.kototoro.local.data.CheckedDownload>?>(null) }
+    var preview by remember { mutableStateOf<List<Pair<org.skepsun.kototoro.local.domain.model.LocalContent,
+        List<org.skepsun.kototoro.local.data.DownloadReceipt>>>?>(null) }
+    fun runCheck(action: suspend () -> Unit) {
+        if (checking) return
+        checking = true
+        scope.launch {
+            try {
+                runCatchingCancellable { action() }.onFailure { Toast.makeText(context, R.string.error, Toast.LENGTH_SHORT).show() }
+            } finally { checking = false }
+        }
+    }
+    preview?.let { selection ->
+        val files = selection.flatMap { it.second }.distinctBy { it.uri }
+        AlertDialog(onDismissRequest = { preview = null }, title = { Text(stringResource(R.string.delete_read_chapters)) },
+            text = { Text(if (files.isEmpty()) stringResource(R.string.no_chapters_deleted) else stringResource(
+                R.string.offline_cleanup_preview, files.size, FileSize.BYTES.format(context, files.sumOf { it.bytes }))) },
+            confirmButton = { if (files.isNotEmpty()) TvTextButton({ viewModel.cleanup(selection); preview = null }) { Text(stringResource(R.string.delete)) } },
+            dismissButton = { TvTextButton({ preview = null }) { Text(stringResource(R.string.close)) } })
+        return
+    }
+    results?.let { verified ->
+        AlertDialog(onDismissRequest = { if (!checking) results = null }, title = { Text(stringResource(R.string.offline_verify)) },
+            text = { androidx.compose.foundation.lazy.LazyColumn {
+                item { Text(if (verified.isEmpty()) stringResource(R.string.offline_unknown) else stringResource(R.string.offline_ok, verified.count { it.okay })) }
+                verified.filterNot { it.okay }.forEach { result ->
+                    item { Text(stringResource(R.string.offline_failed_file, android.net.Uri.parse(result.receipt.uri).lastPathSegment.orEmpty())) }
+                    items(result.broken.size) { index ->
+                        val entry = result.broken[index]
+                        Text(viewModel.offline.page(entry)?.let { stringResource(R.string.offline_page_damage, it + 1, entry.name) } ?: entry.name)
+                    }
+                    if (viewModel.offline.canRepair(result)) item {
+                        TvTextButton({ runCheck { viewModel.repair(result); results = viewModel.verifyDownloads() } }, enabled = !checking) {
+                            Text(stringResource(R.string.offline_repair_pages, result.broken.size))
+                        }
+                    }
+                }
+            } }, confirmButton = { TvTextButton({ results = null }, enabled = !checking) { Text(stringResource(R.string.close)) } })
+        return
+    }
+
     LocalInfoDialog(
         path = path,
         size = size,
         availableSize = availableSize,
-        isCleaningUp = isCleaningUp,
-        onCleanupClick = viewModel::cleanup,
+        isCleaningUp = isCleaningUp || checking,
+        kept = kept,
+        onKeep = { viewModel.keep(!kept) },
+        onVerify = { runCheck { results = viewModel.verifyDownloads() } },
+        onCleanupClick = { runCheck { preview = viewModel.preview() } },
         onDismissRequest = onDismissRequest,
     )
 }
@@ -89,6 +139,9 @@ private fun LocalInfoDialog(
     size: Long,
     availableSize: Long,
     isCleaningUp: Boolean,
+    kept: Boolean,
+    onKeep: () -> Unit,
+    onVerify: () -> Unit,
     onCleanupClick: () -> Unit,
     onDismissRequest: () -> Unit,
 ) {
@@ -145,6 +198,8 @@ private fun LocalInfoDialog(
                         stringResource(R.string.available)
                     },
                 )
+                androidx.compose.material3.FilterChip(kept, onKeep, { Text(stringResource(R.string.offline_keep)) }, enabled = path != null && !isCleaningUp)
+                AssistChip(onClick = onVerify, label = { Text(stringResource(R.string.offline_verify)) }, enabled = path != null && !isCleaningUp)
                 AssistChip(
                     enabled = !isCleaningUp,
                     onClick = onCleanupClick,

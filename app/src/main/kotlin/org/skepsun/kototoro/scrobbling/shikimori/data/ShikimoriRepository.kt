@@ -224,6 +224,12 @@ class ShikimoriRepository @Inject constructor(
         return getContentInfo(id, isAnime)
     }
 
+    internal suspend fun getNovelInfo(id: Long): ScrobblerContentInfo {
+        val request = Request.Builder().get().url("${BASE_URL}api/ranobe/$id").build()
+        val json = okHttp.newCall(request).await().parseJson()
+        return parseDetailJson(json, fetchRelated("ranobe", id))
+    }
+
     private suspend fun getContentInfo(id: Long, isAnime: Boolean): ScrobblerContentInfo {
         if (isAnime) return getAnimeInfo(id)
 

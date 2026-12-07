@@ -39,12 +39,13 @@ class LocalStorageCleanupWorker @AssistedInject constructor(
     private val settings: AppSettings,
     private val localContentRepository: LocalMangaRepository,
     private val dataRepository: ContentDataRepository,
+    private val receipts: org.skepsun.kototoro.local.data.DownloadReceipts,
     private val deleteReadChaptersUseCase: DeleteReadChaptersUseCase,
 ) : CoroutineWorker(appContext, params) {
 
     override suspend fun doWork(): Result {
         if (settings.isAutoLocalChaptersCleanupEnabled) {
-            deleteReadChaptersUseCase.invoke()
+            deleteReadChaptersUseCase.clean(receipts, deleteReadChaptersUseCase.preview(receipts))
         }
         dataRepository.cleanupDatabase()
         return if (localContentRepository.cleanup()) {

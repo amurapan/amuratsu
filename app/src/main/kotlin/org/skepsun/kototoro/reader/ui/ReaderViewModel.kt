@@ -20,6 +20,7 @@ import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.combine
+import kotlinx.coroutines.flow.takeWhile
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
@@ -115,6 +116,8 @@ class ReaderViewModel @Inject constructor(
     private val bookmarksRepository: BookmarksRepository,
     settings: AppSettings,
     private val pageLoader: PageLoader,
+    private val alternatives: org.skepsun.kototoro.alternatives.domain.AlternativesUseCase,
+    private val quotes: org.skepsun.kototoro.reader.translate.data.ReadPageIndex,
     private val enhancementController: ReaderPageEnhancementController,
     private val chaptersLoader: ChaptersLoader,
     private val appShortcutManager: AppShortcutManager,
@@ -608,6 +611,23 @@ class ReaderViewModel @Inject constructor(
         finishReadingSession(allowShort = true, continueFromEnd = false)?.awaitCompletion()
     }
 
+    internal suspend fun alternativesForPage(page: org.skepsun.kototoro.reader.ui.pager.ReaderPage) = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val work = getContentOrNull()
+        val release = chaptersLoader.peekChapter(page.chapterId)
+        val found = mutableListOf<Pair<Content, ContentChapter>>()
+        if (work != null && release != null) kotlinx.coroutines.withTimeoutOrNull(14_000) {
+            val names = (work.altTitles + work.title).map { it.trim().lowercase() }.toSet()
+            alternatives(work, throughDisabledSources = false, sourceLimit = 8).takeWhile { found.size < 5 }.collect { edition ->
+                if (edition.source.name == work.source.name || (edition.altTitles + edition.title).none { it.trim().lowercase() in names }) return@collect
+                val chapters = edition.chapters.orEmpty()
+                val matches = if (release.number > 0) chapters.filter { it.number == release.number && it.volume == release.volume }
+                    else chapters.filter { !release.title.isNullOrBlank() && it.title.equals(release.title, true) }
+                matches.take(5 - found.size).forEach { found += edition to it }
+            }
+        }
+        found.distinctBy { it.first.id to it.second.id }
+    }
+
     fun getCurrentState() = readingState.value
 
     fun getCurrentChapterPages(): List<ContentPage>? {
@@ -897,6 +917,9 @@ class ReaderViewModel @Inject constructor(
                     (continuousWebtoon || readerMode.value?.isPaged == true)
             }
             selectedPage?.let { page ->
+                if (isIncognitoMode.value == false) getContentOrNull()?.let { work ->
+                    runCatching { quotes.visible(page.id, work.id, page.chapterId, page.index) }
+                } else quotes.forget(page.id)
                 readingState.update { cs ->
                     cs?.copy(chapterId = page.chapterId, page = page.index)
                 }

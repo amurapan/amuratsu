@@ -31,6 +31,7 @@ import org.skepsun.kototoro.core.util.ext.combine as extCombine
 import org.skepsun.kototoro.core.util.ext.sanitize
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.firstOrNull
 import kotlinx.coroutines.flow.filterNotNull
 import kotlinx.coroutines.flow.flatMapLatest
@@ -49,6 +50,7 @@ import kotlinx.coroutines.withContext
 import org.skepsun.kototoro.R
 import org.skepsun.kototoro.details.ui.model.LinkedTrackingItemUiModel
 import org.skepsun.kototoro.home.data.catalogLibraryId
+import org.skepsun.kototoro.search.discovery.libraryContent
 import org.skepsun.kototoro.home.data.catalogLibrarySource
 import org.skepsun.kototoro.bookmarks.domain.BookmarksRepository
 import org.skepsun.kototoro.tracker.domain.TrackingRepository
@@ -382,6 +384,9 @@ class DetailsViewModel @Inject constructor(
     private val spaceBrowseScope: SpaceBrowseScope,
     private val categoryDisplayPreferences: FavouriteCategoryDisplayPreferences,
     private val chapterTester: org.skepsun.kototoro.settings.sources.test.SourceTester,
+    internal val releaseAttachments: org.skepsun.kototoro.local.data.ReleaseAttachments,
+    private val readPageIndex: org.skepsun.kototoro.reader.translate.data.ReadPageIndex,
+    private val observedCatalogTracks: org.skepsun.kototoro.search.discovery.ObservedTracks,
     private val popularCatalogSources: org.skepsun.kototoro.home.data.PopularCatalogSources,
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
 ) : ChaptersPagesViewModel(
@@ -400,7 +405,11 @@ class DetailsViewModel @Inject constructor(
     val activeExternalOrigin = savedStateHandle.get<org.skepsun.kototoro.details.ui.model.DetailsOrigin>(
         org.skepsun.kototoro.core.nav.AppRouter.KEY_DETAILS_ORIGIN,
     ) ?: org.skepsun.kototoro.core.nav.PendingDetailsNavigation.consume()
-    private val catalogFavouriteId = (activeExternalOrigin as? DetailsOrigin.TrackingItem)?.catalogLibraryId()
+    private val catalogNovel = (activeExternalOrigin as? DetailsOrigin.TrackingItem)?.takeIf { it.popularCatalog &&
+        it.serviceId == ScrobblerService.SHIKIMORI.id.toString() && it.url?.contains("/ranobe/") == true }
+    private val catalogFavouriteId = (activeExternalOrigin as? DetailsOrigin.TrackingItem)?.catalogLibraryId() ?:
+        catalogNovel?.let { org.skepsun.kototoro.search.discovery.DiscoveryTitle(
+            org.skepsun.kototoro.search.discovery.DiscoveryFormat.NOVELS, "", url = it.url).libraryContent().id }
     private val isTemporaryReadOnly = savedStateHandle.get<Boolean>(
         org.skepsun.kototoro.core.nav.AppRouter.KEY_TEMPORARY_DETAILS,
     ) == true
@@ -1443,6 +1452,16 @@ class DetailsViewModel @Inject constructor(
         }
     }
 
+    private val visitedWorks = HashMap<Long, List<org.skepsun.kototoro.search.discovery.VisitChange>>()
+    internal suspend fun changesSinceVisit(work: Content) = withContext(Dispatchers.IO) {
+        if (work.chapters.isNullOrEmpty() ||
+            interactor.observeIncognitoMode(kotlinx.coroutines.flow.flowOf(work)).first() != TriStateOption.DISABLED) emptyList()
+        else synchronized(visitedWorks) { visitedWorks.getOrPut(work.id) { observedCatalogTracks.visit(work) } }
+    }
+
+    internal suspend fun findReadPages(work: Long, phrase: String) =
+        withContext(Dispatchers.IO) { readPageIndex.search(work, phrase) }
+
     internal fun readingPasses(work: Long) = db.getReadingRecordDao().observePasses(work)
     internal suspend fun startReadingPass(work: Content, rating: Float) = historyRepository.startNewPass(work, rating)
 
@@ -1467,11 +1486,16 @@ class DetailsViewModel @Inject constructor(
         popularCatalogSources.setFormatPreference(type, name)
     }
 
-    internal fun selectCatalogSource(content: Content, onComplete: () -> Unit) {
-        bindCatalogSource(content, remember = true, onComplete)
+    internal suspend fun catalogMigrationChoices(content: Content): List<ContentChapter> {
+        val previous = catalogMatches.value.firstOrNull { it.source.name == catalogSelectedSource.value } ?: return emptyList()
+        return popularCatalogSources.ambiguousMatches(previous, content)
     }
 
-    private fun bindCatalogSource(content: Content, remember: Boolean, onComplete: (() -> Unit)? = null) {
+    internal fun selectCatalogSource(content: Content, chosenChapter: Long? = null, onComplete: () -> Unit) {
+        bindCatalogSource(content, remember = true, onComplete, chosenChapter)
+    }
+
+    private fun bindCatalogSource(content: Content, remember: Boolean, onComplete: (() -> Unit)? = null, chosenChapter: Long? = null) {
         val details = currentTrackingMetadataDetails() ?: return
         if (catalogBindingJob?.isActive == true) return
         if (catalogSelectedSource.value == content.source.name) {
@@ -1483,7 +1507,7 @@ class DetailsViewModel @Inject constructor(
             if (remember) {
                 val previous = catalogMatches.value.firstOrNull { it.source.name == catalogSelectedSource.value }
                 if (previous != null) {
-                    popularCatalogSources.copyProgress(previous, content.copy(id = target.id))
+                    popularCatalogSources.copyProgress(previous, content.copy(id = target.id), chosenChapter)
                 }
                 popularCatalogSources.rememberSource(details, target)
             }
@@ -3923,13 +3947,13 @@ class DetailsViewModel @Inject constructor(
         launchJob(Dispatchers.Default) {
             val content = getContentOrNull() ?: return@launchJob
             val canonical = catalogFavouriteId
-            val source = canonical?.let(::catalogLibrarySource)
+            val source = if (catalogNovel != null) org.skepsun.kototoro.search.discovery.DiscoveryShelfSource.AMURATSU_INDEX_NOVELS else canonical?.let(::catalogLibrarySource)
             if (canonical != null && source != null) {
                 if (isChecked) {
                     val metadata = currentTrackingMetadataDetails()?.let(::trackingDetailsToSyntheticContent) ?: content
                     favouritesRepository.addToCategory(
                         categoryId,
-                        listOf(metadata.copy(id = canonical, source = source, chapters = null)),
+                        listOf(metadata.copy(id = canonical, source = source, chapters = null, publicUrl = catalogNovel?.url ?: metadata.publicUrl)),
                     )
                 } else {
                     favouritesRepository.removeFromCategory(

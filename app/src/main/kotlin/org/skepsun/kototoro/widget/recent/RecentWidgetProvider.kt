@@ -103,12 +103,13 @@ private object RecentGlanceWidget : GlanceAppWidget() {
         val config = AppWidgetConfig(context, RecentWidgetProvider::class.java, appWidgetId)
         val items = runCatchingCancellable {
             val entryPoint = EntryPointAccessors.fromApplication<BaseApp.BaseAppEntryPoint>(context.applicationContext)
-            loadItems(context, entryPoint.historyRepository(), entryPoint.imageLoader(), entryPoint.settings(), entryPoint.database().get())
+            loadItems(context, entryPoint.historyRepository(), entryPoint.imageLoader(), entryPoint.settings(), entryPoint.database().get(), config.showCovers)
         }.getOrDefault(emptyList())
         provideContent {
             RecentWidgetContent(
                 items = items,
                 hasBackground = config.hasBackground,
+                coversEnabled = config.showCovers,
                 title = context.getString(R.string.appwidget_resume_title),
                 emptyText = context.getString(R.string.history_is_empty),
             )
@@ -127,6 +128,7 @@ private object RecentGlanceWidget : GlanceAppWidget() {
         imageLoader: ImageLoader,
         settings: org.skepsun.kototoro.core.prefs.AppSettings,
         database: MangaDatabase,
+        showCovers: Boolean,
     ): List<RecentWidgetItem> = withContext(Dispatchers.IO) {
         if (!settings.appPassword.isNullOrEmpty() || settings.isIncognitoModeEnabled) {
             return@withContext emptyList()
@@ -156,7 +158,7 @@ private object RecentGlanceWidget : GlanceAppWidget() {
                             id = content.id,
                             title = content.title,
                             metadata = label?.let { "$it · $position" } ?: position,
-                            cover = loadCover(context, imageLoader, content),
+                            cover = if (showCovers) loadCover(context, imageLoader, content) else null,
                             readerIntent = Intent(context, MainActivity::class.java)
                                 .setData(AppRouter.shortContentUrl(content.id))
                                 .addFlags(Intent.FLAG_ACTIVITY_CLEAR_TOP or Intent.FLAG_ACTIVITY_SINGLE_TOP)
@@ -202,6 +204,7 @@ private data class RecentWidgetItem(
 private fun RecentWidgetContent(
     items: List<RecentWidgetItem>,
     hasBackground: Boolean,
+    coversEnabled: Boolean = true,
     title: String,
     emptyText: String,
 ) {
@@ -211,7 +214,7 @@ private fun RecentWidgetContent(
     } else {
         val size = LocalSize.current
         val showHeader = hasBackground && size.height >= 140.dp
-        val showCover = size.width >= 180.dp
+        val showCover = coversEnabled && size.width >= 180.dp
         Column(modifier = rootModifier) {
             if (showHeader) {
                 WidgetHeader(title = title, itemCount = items.size)

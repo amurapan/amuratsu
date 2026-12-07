@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.favourites.ui.container
 
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import android.content.Context
 import kotlinx.coroutines.flow.first
 import androidx.room.withTransaction
@@ -95,9 +96,6 @@ class FavouritesContainerViewModel @Inject constructor(
 ) : BaseViewModel(), SpaceBindableViewModel {
     private val spaceBinding = spaceBrowseScope.createBinding(viewModelScope + Dispatchers.Default)
     init {
-        launchJob(Dispatchers.IO) {
-            sourcesRepository.getAllAvailableSourcesUnfiltered()
-        }
         // Offline means "only what is on the device": the Downloaded quick filter follows
         // the connectivity state once per favourites page (it used to be applied by every
         // per-category child view model, i.e. once per tab). "Offline" is no network at all: an
@@ -267,7 +265,18 @@ class FavouritesContainerViewModel @Inject constructor(
             FavouriteLibraryUiState(),
         )
 
-    val hasEmptyCollection = libraryState.map { it.isInitialized && it.allEntityIds.isEmpty() }
+    // The phone overview exposes its own shelf and search controls. Its list cannot inherit
+    // a hidden Downloaded chip, text query or group tab from the classic library screen.
+    internal val overviewState = combine(
+        favouriteLibrarySnapshotStore.observe(),
+        combineLibraryDerivationParams().map {
+            it.copy(groupTab = BrowseGroupTab.All, filters = emptySet(), sourceTags = emptySet(),
+                preset = null, query = "", spaceId = null)
+        }.distinctUntilChanged(),
+    ) { snapshot, params -> buildFavouriteLibraryUiState(snapshot, params, spaceContentPolicy) }
+        .withErrorHandling().stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), FavouriteLibraryUiState())
+
+    val hasEmptyCollection = overviewState.map { it.isInitialized && it.allEntityIds.isEmpty() }
         .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
 
     /**
@@ -408,9 +417,25 @@ class FavouritesContainerViewModel @Inject constructor(
     }
 
     /** Stored contents of the selection, for the actions that cannot use the card stub. */
+    internal suspend fun currentVolumeCover(entityId: Long): String? = kotlinx.coroutines.withContext(Dispatchers.IO) {
+        val ids = resolveSelectionToMangaIds(setOf(entityId))
+        val chapter = db.getChaptersDao().findReadingByMangaIds(ids).firstOrNull {
+            it.volume > 0 && it.source == org.skepsun.kototoro.core.parser.mangadex.MangaDexSource.name
+        } ?: return@withContext null
+        val prefs = appContext.getSharedPreferences("volume_covers", android.content.Context.MODE_PRIVATE)
+        val key = "${chapter.mangaId}/${chapter.volume}"
+        prefs.getString(key, null)?.let { return@withContext it }
+        val work = mangaDataRepository.findContentById(chapter.mangaId, false) ?: return@withContext null
+        // The factory can wrap the source in caching decorators. Use the concrete source's own volume endpoint.
+        val repository = dagger.hilt.android.EntryPointAccessors.fromApplication(appContext, VolumeCoverEntryPoint::class.java).mangadex()
+        kotlinx.coroutines.withTimeoutOrNull(8000) {
+            runCatchingCancellable { repository.volumeCover(work, chapter.volume) }.getOrNull()
+        }?.also { prefs.edit().putString(key, it).apply() }
+    }
+
     internal suspend fun resolveSelectedContents(ids: Collection<Long>): List<Content> =
         contentResolver.resolveByDisplayMangaIds(
-            ids.mapNotNullTo(ArrayList(ids.size)) { libraryState.value.rowsByEntityId[it]?.displayMangaId },
+            ids.mapNotNullTo(ArrayList(ids.size)) { (libraryState.value.rowsByEntityId[it] ?: overviewState.value.rowsByEntityId[it])?.displayMangaId },
         )
 
     internal fun resolveSelectionToMangaIds(ids: Set<Long>): Set<Long> = expandToMangaIds(ids)
@@ -463,7 +488,7 @@ class FavouritesContainerViewModel @Inject constructor(
      * address, and the legacy chain dropped such rows instead of acting on them).
      */
     private fun expandToMangaIds(ids: Collection<Long>): Set<Long> {
-        val rows = libraryState.value.rowsByEntityId
+        val rows = libraryState.value.rowsByEntityId.ifEmpty { overviewState.value.rowsByEntityId }
         return ids.flatMapTo(LinkedHashSet()) { entityId ->
             val row = rows[entityId]
             when {
@@ -830,4 +855,11 @@ class FavouritesContainerViewModel @Inject constructor(
         if (provider == null) return null
         return runCatching { provider.fetchFavoriteFolders() }.getOrNull()
     }
+}
+
+
+@dagger.hilt.EntryPoint
+@dagger.hilt.InstallIn(dagger.hilt.components.SingletonComponent::class)
+internal interface VolumeCoverEntryPoint {
+    fun mangadex(): org.skepsun.kototoro.core.parser.mangadex.MangaDexRepository
 }
