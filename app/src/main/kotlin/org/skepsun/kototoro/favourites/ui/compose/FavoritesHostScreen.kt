@@ -277,14 +277,16 @@ fun KototoroFavoritesHostRoute(
             it is ContentSelectionTopBarOverrideState
     }
 
+    val emptyCollection by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
+    val visibleTabs = compactTabsState.takeUnless { emptyCollection || it.items.isEmpty() }
     val favoritesTopBarOverrideState = remember(
-        compactTabsState,
+        visibleTabs,
         effectiveChildTopBarOverrideState,
         selectedSortOrder,
         activeCategoryId,
     ) {
         LayeredTopBarOverrideState(
-            tabsState = compactTabsState,
+            tabsState = visibleTabs,
             contextualOverrideState = effectiveChildTopBarOverrideState,
             keepTabsExpandedWhenCollapsed = true,
             sortOrders = ListSortOrder.favourites(activeCategoryId ?: NO_ID),
@@ -322,7 +324,6 @@ fun KototoroFavoritesHostRoute(
         return
     }
 
-    val emptyCollection by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
     if (emptyCollection) {
         EmptyCollectionScreen(contentPadding, onBrowse ?: { appRouter.openList(org.skepsun.kototoro.core.parser.starter.StarterSource.AMURATSU_STARTER_MANGA, null, null) })
         return
