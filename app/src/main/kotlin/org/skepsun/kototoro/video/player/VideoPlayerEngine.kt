@@ -144,6 +144,7 @@ interface VideoPlayerEngine {
     fun setRate(speed: Double)
     fun setAspectRatio(type: Int)
     fun setVolume(volume: Double)
+    fun setNightAudio(enabled: Boolean): Boolean = false
     fun setVolumeBoost(enabled: Boolean)
     fun getSubtitleTracks(): List<TrackInfo>
     fun getAudioTracks(): List<TrackInfo>

@@ -49,6 +49,7 @@ private fun MainNavKey.toSpaceRouteSnapshot(): SpaceRouteSnapshot? = when (this)
         pinnedOnly = pinnedOnly,
         hideEmpty = hideEmpty,
         languagePresetId = languagePresetId,
+        catalogFirst = catalogFirst,
     )
 }
 
@@ -67,6 +68,7 @@ private fun SpaceRouteSnapshot.toMainNavKey(): MainNavKey? = when (this) {
         pinnedOnly = pinnedOnly,
         hideEmpty = hideEmpty,
         languagePresetId = languagePresetId,
+        catalogFirst = catalogFirst,
     )
 }
 

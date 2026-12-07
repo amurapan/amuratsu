@@ -153,6 +153,10 @@ class SourceTester @Inject constructor(
 		}
 	}
 
+    suspend fun checkChapter(chapter: ContentChapter): StepResult = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+        check(SOURCE_TEST_STEP_TIMEOUT_MS) { checkPayload(repositoryFactory.create(chapter.source), chapter) }
+    }
+
 	private suspend fun checkPayload(repo: ContentRepository, chapter: ContentChapter): StepResult {
 		val pages = repo.getPages(chapter)
 		val page = pages.firstOrNull() ?: return if (repo.getChapterContent(chapter)?.html.isNullOrBlank()) {

@@ -1708,6 +1708,10 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
      * First-page thumbnails for chapters of image sources whose chapters carry no artwork of their own. Off by
      * default: each visible chapter costs a page-list request. The panel more menu toggles it.
      */
+    var hideUnreadChapterDetails: Boolean
+        get() = prefs.getBoolean(KEY_HIDE_UNREAD_CHAPTER_DETAILS, false)
+        set(value) = prefs.edit { putBoolean(KEY_HIDE_UNREAD_CHAPTER_DETAILS, value) }
+
     var isChapterThumbnailsEnabled: Boolean
         get() = prefs.getBoolean(KEY_CHAPTER_THUMBNAILS, false)
         set(value) = prefs.edit { putBoolean(KEY_CHAPTER_THUMBNAILS, value) }
@@ -3214,6 +3218,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_MERGE_REPEATED_CHAPTERS = "merge_repeated_chapters"
         const val KEY_CHAPTER_DOWNLOAD_BUTTON = "chapter_download_button"
         const val KEY_CHAPTER_TRANSLATE_BUTTON = "chapter_translate_button"
+        const val KEY_HIDE_UNREAD_CHAPTER_DETAILS = "hide_unread_chapter_details"
         const val KEY_CHAPTER_THUMBNAILS = "chapter_thumbnails"
         const val KEY_INCOGNITO_NSFW = "incognito_nsfw"
         const val KEY_PAGES_NUMBERS = "pages_numbers"

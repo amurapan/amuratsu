@@ -372,7 +372,10 @@ class SearchViewModel @AssistedInject constructor(
 
     private suspend fun searchSource(source: ContentSource, filters: SearchFilters): SearchResultsListModel? = runCatchingCancellable {
         val searchHelper = searchHelperFactory.create(source)
-        searchHelper(query, kind, advancedQuery)
+        val response = kotlinx.coroutines.withTimeoutOrNull(18_000L) {
+            Result.success(searchHelper(query, kind, advancedQuery))
+        } ?: throw java.net.SocketTimeoutException(source.name)
+        response.getOrThrow()
     }.fold(
         onSuccess = { result ->
             val visible = result?.manga?.let { found ->
@@ -388,14 +391,6 @@ class SearchViewModel @AssistedInject constructor(
                 val list = mangaListMapper.toListModelList(
                     manga = visible,
                     mode = ListMode.GRID,
-                )
-                Log.d(
-                    TAG,
-                    "searchSource result source=${source.name} rawCount=${result.manga.size} mappedCount=${list.size} rawCovers=${
-                        result.manga.joinToString(limit = 5) { "${it.title}=>${it.coverUrl ?: "<null>"}" }
-                    } mappedCovers=${
-                        list.joinToString(limit = 5) { "${it.title}=>${it.coverUrl ?: "<null>"}" }
-                    }",
                 )
                 SearchResultsListModel(
                     titleResId = 0,

@@ -2162,7 +2162,20 @@ private fun DetailsScreenContent(
                 val hasSources by viewModel.catalogHasSources.collectAsStateWithLifecycle()
                 val loading by viewModel.catalogSourcesLoading.collectAsStateWithLifecycle()
                 val selected by viewModel.catalogSelectedSource.collectAsStateWithLifecycle()
-                CatalogSourceDialog(
+                var showCoverage by remember { mutableStateOf(false) }
+                if (showCoverage) {
+                    CatalogCoverageDialog(
+                        matches, viewModel::checkCatalogChapter, viewModel::preferCatalogSourceForFormat,
+                        onOpen = { work, chapter ->
+                            viewModel.selectCatalogSource(work) {
+                                detailsScreenState.setShowReadingSourceDialog(false)
+                                appRouter.openReader(work, state = org.skepsun.kototoro.reader.ui.ReaderState(chapter.id, 0, 0))
+                            }
+                        },
+                        onDismiss = { showCoverage = false },
+                    )
+                } else CatalogSourceDialog(
+                    onCoverage = { showCoverage = true },
                     title = stringResource(readingSourceLabelRes),
                     options = matches.map { match ->
                         val count = stringResource(

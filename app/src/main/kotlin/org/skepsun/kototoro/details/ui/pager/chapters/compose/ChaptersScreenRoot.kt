@@ -321,6 +321,7 @@ fun ChaptersScreenRoot(
             null
         },
         showFirstPageThumbnails = rowActions.showThumbnails,
+        hideSpoilers = rowActions.hideSpoilers,
         onItemTranslate = if (canTranslateChapters && rowActions.showTranslate) {
             { item, isRetranslation -> startTranslation(setOf(item.chapter.id), isRetranslation) }
         } else {

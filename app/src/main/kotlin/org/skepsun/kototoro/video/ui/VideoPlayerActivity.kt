@@ -285,6 +285,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     // Screen lock state
     private var isScreenLocked: Boolean = false
     // Intro/outro skip state (loaded per manga)
+    private val cinemaPrefs by lazy { getSharedPreferences("playback_choices", MODE_PRIVATE) }
+    private var previewRestore: (() -> Unit)? = null
+    private val stopPreview = Runnable { endAudioPreview() }
+    private var lastCueTrack: String? = null
+    private var lastCueRequest: String? = null
+    private val recentCues = java.util.TreeMap<Long, String>()
+    private var finishMinute = Long.MIN_VALUE
+    private var finishLabel: String? = null
+
     private var currentMangaId: Long = 0L
     private var introEndMs: Long = 0L
     private var outroStartMs: Long = 0L
@@ -508,6 +517,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         override fun onFileLoaded() {
             runOnUiThread {
                 hasCurrentMediaLoaded = true
+                if (cinemaPrefs.getBoolean("night_audio", false)) videoPlayer?.setNightAudio(true)
                 autoNextTriggered = false
                 applySuperResolutionFromSettings()
                 danmakuController.start()
@@ -1162,6 +1172,17 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         submenuPlacement = PlayerMenuPlacement.BelowAnchor
     }
 
+    private fun finishTime(player: VideoPlayerEngine?): String? {
+        if (player == null || player.durationMs <= 0L || !player.player.isCurrentMediaItemSeekable) return null
+        val remaining = (player.durationMs - player.positionMs).coerceAtLeast(0L)
+        val end = System.currentTimeMillis() + (remaining / player.player.playbackParameters.speed.toDouble()).toLong()
+        if (end / 60000 != finishMinute) {
+            finishMinute = end / 60000
+            finishLabel = getString(R.string.playback_finish_time, android.text.format.DateFormat.getTimeFormat(this).format(java.util.Date(end)))
+        }
+        return finishLabel
+    }
+
     private fun syncComposeControlState() {
         val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty {
             currentMangaContent()?.chapters.orEmpty()
@@ -1177,6 +1198,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             subtitle = subtitle,
             positionMs = player?.positionMs ?: 0L,
             durationMs = player?.durationMs ?: 0L,
+            finishTimeLabel = finishTime(player),
             isPlaying = player?.isPlaying == true,
             controlsVisible = playerUiState == PlayerUiState.ControlsVisible,
             isScreenLocked = isScreenLocked,
@@ -3029,6 +3051,27 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     onClick = ::takeScreenshot,
                 ),
                 VideoActionDialogItem(
+                    title = getString(R.string.replay_dialogue),
+                    iconRes = R.drawable.ic_play,
+                    onClick = {
+                        val engine = videoPlayer
+                        val cue = engine?.let { recentCues.floorKey((it.positionMs - 350).coerceAtLeast(0)) }
+                        if (engine != null && cue != null && lastCueRequest == engine.snapshot.requestId.toString()) {
+                            engine.seekExact((cue - 120).coerceAtLeast(0)); engine.play()
+                        } else showPlayerMessage(R.string.no_recent_dialogue)
+                    },
+                ),
+                VideoActionDialogItem(
+                    title = getString(R.string.night_audio),
+                    subtitle = if (cinemaPrefs.getBoolean("night_audio", false)) getString(R.string.enabled) else getString(R.string.disabled),
+                    iconRes = R.drawable.ic_audiotrack,
+                    onClick = {
+                        val value = !cinemaPrefs.getBoolean("night_audio", false)
+                        if (videoPlayer?.setNightAudio(value) == true) cinemaPrefs.edit().putBoolean("night_audio", value).apply()
+                        else showPlayerMessage(R.string.operation_not_supported)
+                    },
+                ),
+                VideoActionDialogItem(
                     title = getString(R.string.video_add_note),
                     iconRes = R.drawable.ic_comment,
                     onClick = ::openVideoAnnotation,
@@ -3126,6 +3169,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     appSettings.videoVolumeBoostEnabled = !appSettings.videoVolumeBoostEnabled
                     applyPlaybackOptions()
                 },
+            ),
+            PlayerSettingsAction(
+                title = getString(R.string.auto_skip_extras),
+                subtitle = if (cinemaPrefs.getBoolean("skip_extras", false)) enabledText else disabledText,
+                iconRes = R.drawable.ic_play,
+                onClick = { cinemaPrefs.edit().putBoolean("skip_extras", !cinemaPrefs.getBoolean("skip_extras", false)).apply() },
             ),
             PlayerSettingsAction(
                 title = getString(R.string.video_auto_next),
@@ -3391,6 +3440,18 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
 
     private fun updateSubtitleOverlay(text: String?) {
         runOnUiThread {
+            val engine = videoPlayer
+            val request = engine?.snapshot?.requestId?.toString()
+            val track = subtitleSessionController.state.value.selectedTrackId
+            if (request != lastCueRequest || track != lastCueTrack) {
+                recentCues.clear()
+                lastCueRequest = request
+                lastCueTrack = track
+            }
+            if (!text.isNullOrBlank() && engine != null && recentCues.floorEntry(engine.positionMs)?.value != text) {
+                recentCues[engine.positionMs] = text
+                if (recentCues.size > 120) recentCues.pollFirstEntry()
+            }
             applySubtitleOverlayStyle()
             subtitleOverlayState = subtitleOverlayState.copy(text = text?.takeIf(String::isNotBlank))
         }
@@ -3445,7 +3506,13 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 }
             }
             val systemLanguage = java.util.Locale.getDefault().language
-            val match = manualMatch ?: audioTracks.firstOrNull {
+            val saved = currentMangaContent()?.id?.let { id ->
+                val title = cinemaPrefs.getString("audio_title/$id", null)
+                val language = cinemaPrefs.getString("audio_lang/$id", null)
+                if (title.isNullOrBlank() && language.isNullOrBlank()) null else
+                    audioTracks.singleOrNull { it.title == title && it.language == language }
+            }
+            val match = manualMatch ?: saved ?: audioTracks.firstOrNull {
                 it.language?.substringBefore('-').equals(systemLanguage, ignoreCase = true)
             }
             if (match != null && !match.isSelected) {
@@ -3871,6 +3938,9 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             else label
         } + listOfNotNull(getString(R.string.video_audio_other_versions).takeIf { hasVideoVersions })
         val requestId = player.snapshot.requestId
+        val origin = player.positionMs
+        val wasPlaying = player.isPlaying
+        val original = tracks.firstOrNull { it.isSelected }
         showSelectionDialog(R.string.video_audio_track, options, tracks.indexOfFirst { it.isSelected }) { which ->
             if (videoPlayer !== player || player.snapshot.requestId != requestId) return@showSelectionDialog
             val selected = tracks.getOrNull(which)
@@ -3880,7 +3950,30 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             }
             val current = player.getAudioTracks().firstOrNull { it.id == selected.id } ?: return@showSelectionDialog
             userManualAudioSelection = current
-            if (!current.isSelected) player.setAudioTrack(current.id)
+            currentMangaContent()?.id?.let { id ->
+                cinemaPrefs.edit().putString("audio_title/$id", current.title)
+                    .putString("audio_lang/$id", current.language).apply()
+            }
+            player.setAudioTrack(current.id)
+        }
+        if (original != null && tracks.size > 1 && player.player.isCurrentMediaItemSeekable) {
+            selectionDialogState = selectionDialogState?.copy(previewCount = tracks.size, onPreview = { index ->
+                if (videoPlayer === player && player.snapshot.requestId == requestId) {
+                    endAudioPreview()
+                    val selected = tracks[index]
+                    previewRestore = {
+                        if (videoPlayer === player && player.snapshot.requestId == requestId) {
+                            player.setAudioTrack(original.id)
+                            player.seekExact(origin)
+                            if (wasPlaying) player.play() else player.pause()
+                        }
+                    }
+                    player.setAudioTrack(selected.id)
+                    player.seekExact(origin)
+                    player.play()
+                    overlayHandler.postDelayed(stopPreview, 5000L)
+                }
+            })
         }
     }
 
@@ -3968,7 +4061,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         selectionDialogState = state.copy(options = buildQualityDialogTitles(videos))
     }
 
+    private fun endAudioPreview() {
+        overlayHandler.removeCallbacks(stopPreview)
+        val restore = previewRestore
+        previewRestore = null
+        restore?.invoke()
+    }
+
     private fun closeSelectionDialog() {
+        endAudioPreview()
         selectionDialogState = null
         qualityDialogVideos = null
         videoSizeProbeJob?.cancel()
@@ -4226,6 +4327,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     }
 
     override fun onDestroy() {
+        endAudioPreview()
         hideSeekFeedback()
         clearCloudstreamLinkResolution()
         setPlaybackKeepScreenOn(false)
@@ -5243,16 +5345,15 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
             android.util.Log.d("VideoPlayer", "AutoNext skipped: ratio=$ratio pos=$position dur=$duration")
             return
         }
-        val manga = currentMangaContent() ?: return
-        val chapters = manga.chapters ?: return
-        if (chapters.isEmpty()) return
-        val currentId = readerState?.chapterId ?: chapters.first().id
-        val currentIndex = chapters.indexOfFirst { it.id == currentId }.takeIf { it >= 0 } ?: return
-        if (currentIndex < chapters.lastIndex) {
-            android.util.Log.i("VideoPlayerActivity", "AutoNext successfully triggered. Navigating to index ${currentIndex + 1}.")
-            autoNextTriggered = true
-            navigateChapter(+1)
-        }
+        val chapters = chaptersViewModel.chapters.value.map { it.chapter }.ifEmpty { currentMangaContent()?.chapters.orEmpty() }
+        val current = chapters.indexOfFirst { it.id == readerState?.chapterId }
+        if (current < 0) return
+        val skipExtras = cinemaPrefs.getBoolean("skip_extras", false)
+        val next = (current + 1 until chapters.size).firstOrNull { index ->
+            !skipExtras || !isMarkedExtra(chapters[index].title.orEmpty())
+        } ?: return
+        autoNextTriggered = true
+        navigateChapter(next - current)
     }
 
     override fun onBookmarkSelected(bookmark: Bookmark): Boolean {

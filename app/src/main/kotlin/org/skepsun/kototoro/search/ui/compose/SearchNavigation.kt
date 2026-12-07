@@ -15,4 +15,5 @@ data class SearchNavigationRequest(
     val hideEmpty: Boolean,
     val languagePresetId: Long = -1L,
     val requestId: Long,
+    val catalogFirst: Boolean = false,
 )

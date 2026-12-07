@@ -32,6 +32,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.CompositionLocalProvider
 import androidx.compose.runtime.Immutable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.derivedStateOf
@@ -484,7 +485,7 @@ fun KototoroApp(
     val tabletUiMode by prefs.tabletUiMode
     val isTabletNavBarOnLeft by prefs.isTabletNavBarOnLeft
     val isTabletNavLabelsVisible by prefs.isTabletNavLabelsVisible
-    val mainNavItems by prefs.mainNavItems
+    val mainNavItems = navStateFlow.collectAsStateWithLifecycle().value.items
     val isMainFabEnabled by prefs.isMainFabEnabled
     val sidekickPosition by prefs.sidekickPosition
     val globalFavoritesSortOrder by prefs.globalFavoritesSortOrder

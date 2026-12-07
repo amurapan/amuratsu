@@ -74,6 +74,7 @@ fun ContentSource(name: String?, fallbackContentType: ContentType?): ContentSour
     TestContentSource.name -> return TestContentSource
     }
     builtinCatalogSources.firstOrNull { it.name == name }?.let { return it }
+    org.skepsun.kototoro.search.discovery.DiscoveryShelfSource.entries.firstOrNull { it.name == name }?.let { return it }
     CatalogWorkSource.entries.firstOrNull { it.name == name }?.let { return it }
     StarterSource.entries.firstOrNull { it.name == name }?.let { return it }
     if (name.startsWith("content:")) {

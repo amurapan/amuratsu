@@ -5,7 +5,6 @@ import androidx.compose.runtime.State
 import org.skepsun.kototoro.core.prefs.AppSettings
 import org.skepsun.kototoro.core.prefs.FavoritesTabsPosition
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
-import org.skepsun.kototoro.core.prefs.NavItem
 import org.skepsun.kototoro.core.prefs.SpaceSwitcherPosition
 import org.skepsun.kototoro.core.prefs.TabletUiMode
 import org.skepsun.kototoro.core.prefs.TopBarStyle
@@ -31,7 +30,6 @@ internal class KototoroAppPrefs internal constructor(
     val tabletUiMode: State<TabletUiMode>,
     val isTabletNavBarOnLeft: State<Boolean>,
     val isTabletNavLabelsVisible: State<Boolean>,
-    val mainNavItems: State<List<NavItem>>,
     val isMainFabEnabled: State<Boolean>,
     val sidekickPosition: State<SpaceSwitcherPosition>,
     val globalFavoritesSortOrder: State<ListSortOrder>,
@@ -112,7 +110,6 @@ internal fun rememberKototoroAppPrefs(appSettings: AppSettings): KototoroAppPref
     val isTabletNavLabelsVisible = appSettings.observeAsState(AppSettings.KEY_TABLET_NAV_LABELS) {
         isTabletNavLabelsVisible
     }
-    val mainNavItems = appSettings.observeAsState(AppSettings.KEY_NAV_MAIN) { mainNavItems }
     val isMainFabEnabled = appSettings.observeAsState(AppSettings.KEY_MAIN_FAB) { isMainFabEnabled }
     val sidekickPosition = appSettings.observeAsState(AppSettings.KEY_SPACE_SWITCHER_POSITION) {
         spaceSwitcherPosition
@@ -143,7 +140,6 @@ internal fun rememberKototoroAppPrefs(appSettings: AppSettings): KototoroAppPref
         tabletUiMode = tabletUiMode,
         isTabletNavBarOnLeft = isTabletNavBarOnLeft,
         isTabletNavLabelsVisible = isTabletNavLabelsVisible,
-        mainNavItems = mainNavItems,
         isMainFabEnabled = isMainFabEnabled,
         sidekickPosition = sidekickPosition,
         globalFavoritesSortOrder = globalFavoritesSortOrder,

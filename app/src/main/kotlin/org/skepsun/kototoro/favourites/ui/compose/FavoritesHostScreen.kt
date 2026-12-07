@@ -278,7 +278,8 @@ fun KototoroFavoritesHostRoute(
     }
 
     val emptyCollection by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
-    val visibleTabs = compactTabsState.takeUnless { emptyCollection || it.items.isEmpty() }
+    val overview = onBrowse != null && !isTvPresentation
+    val visibleTabs = compactTabsState.takeUnless { emptyCollection || overview || it.items.isEmpty() }
     val favoritesTopBarOverrideState = remember(
         visibleTabs,
         effectiveChildTopBarOverrideState,
@@ -325,7 +326,15 @@ fun KototoroFavoritesHostRoute(
     }
 
     if (emptyCollection) {
-        EmptyCollectionScreen(contentPadding, onBrowse ?: { appRouter.openList(org.skepsun.kototoro.core.parser.starter.StarterSource.AMURATSU_STARTER_MANGA, null, null) })
+        ShelfFileActions(appRouter, "", null) { importShelf, _ ->
+            EmptyCollectionScreen(contentPadding, onBrowse ?: { appRouter.openList(org.skepsun.kototoro.core.parser.starter.StarterSource.AMURATSU_STARTER_MANGA, null, null) }, appRouter::showImportDialog, importShelf)
+        }
+        return
+    }
+    if (overview) {
+        LibraryOverview(viewModel, appRouter, contentPadding) { content ->
+            if (onNavigateToDetails != null) onNavigateToDetails(content, null) else appRouter.openResolvedDetails(content)
+        }
         return
     }
     if (uiState.isEmpty) {

@@ -71,6 +71,7 @@ class FavouritesContainerViewModel @Inject constructor(
     private val settings: AppSettings,
     private val favouritesRepository: FavouritesRepository,
     private val sourcesRepository: ContentSourcesRepository,
+    internal val releaseCalendar: org.skepsun.kototoro.favourites.domain.LibraryReleaseCalendar,
     private val mangaRepositoryFactory: ContentRepository.Factory,
     private val mangaDataRepository: ContentDataRepository,
     @LocalStorageChanges private val localStorageChanges: SharedFlow<LocalContent?>,
@@ -223,7 +224,7 @@ class FavouritesContainerViewModel @Inject constructor(
         FavouriteLibraryParams(
             groupTab = values[0] as BrowseGroupTab,
             sourceTags = values[1] as Set<SourceTag>,
-            preset = values[2] as? org.skepsun.kototoro.explore.data.SourcePreset,
+            preset = (values[2] as? org.skepsun.kototoro.explore.data.SourcePreset).takeIf { values[3] != null },
             spaceId = values[3] as? org.skepsun.kototoro.space.domain.SpaceId,
             filters = values[4] as Set<ListFilterOption>,
             excludeNsfw = values[5] as Boolean,

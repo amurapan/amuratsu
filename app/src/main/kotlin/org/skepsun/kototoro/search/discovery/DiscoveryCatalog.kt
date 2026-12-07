@@ -80,7 +80,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                         cover = item.optJSONObject("formats")?.text("image/jpeg"),
                         url = "https://www.gutenberg.org/ebooks/${item.getInt("id")}",
                     )
-                    DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("title").substringBefore(" ("),
+                    DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("title"),
                         credit = "Wikipedia", cover = item.optJSONObject("thumbnail")?.text("source"), url = item.text("fullurl"))
                     else DiscoveryTitle(format, item.label("im:name"), credit = item.label("im:releaseDate").take(4),
                         cover = item.optJSONArray("im:image")?.optJSONObject(2)?.text("label"), url = item.label("id"))

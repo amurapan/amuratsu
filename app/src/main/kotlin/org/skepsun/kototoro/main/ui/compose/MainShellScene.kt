@@ -282,9 +282,9 @@ fun MainShellScene(
             onDetailsTransitionRequested = onDetailsTransitionRequested,
         )
     }
-    val navigateToDetailsWithContent = remember(mainNavigator) {
+    val navigateToDetailsWithContent = remember(mainNavigator, appRouter) {
         { content: Content, sharedElementKey: String? ->
-            mainNavigator.openDetails(content, sharedElementKey)
+            if (!appRouter.showSavedDiscovery(content)) mainNavigator.openDetails(content, sharedElementKey)
         }
     }
     val navigateToDetailsWithOrigin = remember(mainNavigator) {
@@ -456,16 +456,20 @@ private fun MainShellTopLevelEntryContent(
             navigateToDetailsWithContent = navigateToDetailsWithContent,
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
-        org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey -> FavoritesTopLevelRouteContent(
-            onBrowse = { mainNavigator.openTopLevel(org.skepsun.kototoro.main.ui.navigation3.SearchHomeNavKey) },
-            animatedVisibilityScope = animatedVisibilityScope,
-            appRouter = appRouter,
-            contentPadding = contentPadding,
-            onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
-            onContextualMenuActionsChanged = onContextualMenuActionsChanged,
-            navigateToDetailsWithContent = navigateToDetailsWithContent,
-            navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
-        )
+        org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey -> CompositionLocalProvider(
+            org.skepsun.kototoro.space.ui.LocalBrowseSpaceId provides null,
+        ) {
+            FavoritesTopLevelRouteContent(
+                onBrowse = { mainNavigator.openTopLevel(org.skepsun.kototoro.main.ui.navigation3.SearchHomeNavKey) },
+                animatedVisibilityScope = animatedVisibilityScope,
+                appRouter = appRouter,
+                contentPadding = contentPadding,
+                onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
+                onContextualMenuActionsChanged = onContextualMenuActionsChanged,
+                navigateToDetailsWithContent = navigateToDetailsWithContent,
+                navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
+            )
+        }
         org.skepsun.kototoro.main.ui.navigation3.ExploreNavKey -> BrowseTopLevelRouteContent(
             animatedVisibilityScope = animatedVisibilityScope,
             appRouter = appRouter,
@@ -661,7 +665,15 @@ private fun MainShellTopLevelEntryContent(
                 }
             }
         }
-        is org.skepsun.kototoro.main.ui.navigation3.SearchNavKey -> {
+        is org.skepsun.kototoro.main.ui.navigation3.SearchNavKey -> if (key.catalogFirst) {
+            org.skepsun.kototoro.search.ui.compose.CatalogResultsRoute(
+                query = key.query,
+                formats = key.contentKinds.split(","),
+                router = appRouter,
+                onBack = { mainNavState.pop() },
+                onSearch = mainNavigator::openSearch,
+            )
+        } else {
             val viewModel = hiltViewModel<org.skepsun.kototoro.search.ui.multi.SearchViewModel, org.skepsun.kototoro.search.ui.multi.SearchViewModel.Factory>(
                 key = "search:${key.query}",
             ) { factory ->
@@ -701,7 +713,8 @@ private fun MainShellTopLevelEntryContent(
                             viewModel = viewModel,
                             onBackClick = { mainNavState.pop() },
                             onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
-                        catalogRouter = appRouter,
+                            catalogRouter = appRouter,
+                            includeCatalogs = false,
                             onOpenContent = { content, sharedElementKey ->
                                 navigateToDetailsWithContent(content, sharedElementKey)
                             },

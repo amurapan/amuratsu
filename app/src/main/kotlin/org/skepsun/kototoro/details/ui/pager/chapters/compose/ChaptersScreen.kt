@@ -75,6 +75,7 @@ fun ChaptersScreen(
     onItemTranslate: ((ChapterListItem, Boolean) -> Unit)? = null,
     /** Shows each image chapter's first page when the source gives the chapter no artwork of its own. */
     showFirstPageThumbnails: Boolean = false,
+    hideSpoilers: Boolean = false,
     onHeaderClick: (CollapsibleListHeader) -> Unit,
     onFilterChipClick: (ChipModel) -> Unit,
     onSelectionActionClick: (Int) -> Unit,
@@ -177,7 +178,7 @@ fun ChaptersScreen(
                 if (isGrid) {
                     ChapterGridCard(item, selectedItemIds.contains(item.chapter.id), onClick,
                         onLongClick = { onItemLongClick(item) }, focusRequester = focusRequester,
-                        showFirstPageThumbnail = showFirstPageThumbnails)
+                        hideSpoilers = hideSpoilers && item.isUnread, showFirstPageThumbnail = showFirstPageThumbnails)
                 } else {
                     val isSelectionActive = selectedItemIds.isNotEmpty()
                     val canDownload = onItemDownload != null && !isSelectionActive &&
@@ -187,7 +188,7 @@ fun ChaptersScreen(
                         onLongClick = { onItemLongClick(item) }, focusRequester = focusRequester,
                         onDownload = if (canDownload) ({ onItemDownload?.invoke(item) }) else null,
                         onTranslate = if (canTranslate) ({ requestTranslate(item) }) else null,
-                        showFirstPageThumbnail = showFirstPageThumbnails)
+                        hideSpoilers = hideSpoilers && item.isUnread, showFirstPageThumbnail = showFirstPageThumbnails)
                 }
             }
             is CollapsibleListHeader -> CollapsibleHeaderUI(item, onClick = { onHeaderClick(item) })

@@ -43,6 +43,7 @@ enum class NovelTextSelectionAction {
     COPY,
     SHARE,
     DICTIONARY,
+    GLOSSARY,
     BOOKMARK,
     HIGHLIGHT,
     NOTE,

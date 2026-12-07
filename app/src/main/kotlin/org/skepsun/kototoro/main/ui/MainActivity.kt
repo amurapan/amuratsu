@@ -191,7 +191,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         composeNavBarDelegator = ComposeAppNavBarDelegator(navStateFlow)
 
         lifecycleScope.launch {
-            settings.observeAsFlow(AppSettings.KEY_NAV_MAIN) { mainNavItems }
+            viewModel.navigationItems
                 .collect { items ->
                     composeNavBarDelegator.setupMenu(items)
                 }
@@ -487,6 +487,8 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         consumeWidgetResume(intent)
     }
 
+    @javax.inject.Inject lateinit var sharedLinkResolver: ContentLinkResolver
+
     private fun consumeSharedText(intent: Intent) {
         if (intent.action != Intent.ACTION_SEND || intent.type != "text/plain") return
         val text = intent.getCharSequenceExtra(Intent.EXTRA_TEXT)?.toString()?.trim().orEmpty()
@@ -494,12 +496,31 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         if (text.isBlank()) return
         val link = SHARED_CONTENT_URL.find(text)?.value?.trimEnd('.', ',', ')', ']')
             ?.takeIf(ContentLinkResolver::isValidLink)
-        if (link != null) {
-            router.openDetails(link.toUri())
+        val uri = link?.toUri()
+        val known = uri?.takeIf { it.host?.lowercase() in setOf("shikimori.io", "shikimori.one", "shikimori.me") }
+        val native = known?.path?.let { Regex("^/(animes|mangas|ranobe)/[a-z]?([0-9]+)(?:-|/|$)").find(it) }
+        if (native != null) {
+            val id = native.groupValues[2].toLongOrNull() ?: return
+            router.openTrackingSiteDetails(org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService.SHIKIMORI,
+                id, link, popularCatalog = native.groupValues[1] != "ranobe")
         } else {
-            val query = text.lineSequence().first().take(256)
-            openSearchInMain(query, SearchKind.SIMPLE, sourceTypes = ALL_SOURCE_TYPES, contentKinds = ALL_SEARCH_CONTENT_KINDS)
-            searchSuggestionViewModel.saveQuery(query)
+            val sharedTitle = (if (link == null) text else text.replace(link, "")).trim().lineSequence().first().take(256)
+            if (uri == null) {
+                openSearchInMain(sharedTitle, SearchKind.SIMPLE, ALL_SOURCE_TYPES, ALL_SEARCH_CONTENT_KINDS, catalogFirst = true)
+                searchSuggestionViewModel.saveQuery(sharedTitle)
+            } else lifecycleScope.launch {
+                val content = withContext(Dispatchers.IO) {
+                    kotlinx.coroutines.withTimeoutOrNull(6_000L) {
+                        org.skepsun.kototoro.parsers.util.runCatchingCancellable { sharedLinkResolver.resolve(uri) }.getOrNull()
+                    }
+                }
+                if (content != null) router.openResolvedDetails(content) else {
+                    val query = sharedTitle.ifBlank {
+                        uri.lastPathSegment.orEmpty().replace(Regex("^\\d+[-_]"), "").replace('-', ' ').replace('_', ' ').trim()
+                    }.ifBlank { uri.host.orEmpty() }
+                    if (query.isNotEmpty()) openSearchInMain(query, SearchKind.SIMPLE, ALL_SOURCE_TYPES, ALL_SEARCH_CONTENT_KINDS, catalogFirst = true)
+                }
+            }
         }
     }
 
@@ -735,6 +756,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         advancedAuthor: String? = null,
         pinnedOnly: Boolean = false,
         hideEmpty: Boolean = false,
+        catalogFirst: Boolean = false,
     ) {
         topBarController.requestSearchNavigation(
             SearchNavigationRequest(
@@ -754,6 +776,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
                 hideEmpty = hideEmpty,
                 requestId = 0L,
                 languagePresetId = searchSuggestionViewModel.languagePresetId.value,
+                catalogFirst = catalogFirst,
             ),
         )
     }

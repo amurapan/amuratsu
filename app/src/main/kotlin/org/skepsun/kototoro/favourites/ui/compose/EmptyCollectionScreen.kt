@@ -16,7 +16,7 @@ import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.search.DiscoveryArtCard
 
 @Composable
-internal fun EmptyCollectionScreen(contentPadding: PaddingValues, onBrowse: () -> Unit) {
+internal fun EmptyCollectionScreen(contentPadding: PaddingValues, onBrowse: () -> Unit, onImport: () -> Unit, onShelf: () -> Unit) {
     Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.padding(contentPadding), contentAlignment = Alignment.Center) {
             Column(Modifier.widthIn(max = 520.dp).verticalScroll(rememberScrollState()).padding(24.dp),
@@ -27,7 +27,11 @@ internal fun EmptyCollectionScreen(contentPadding: PaddingValues, onBrowse: () -
                 }
                 Text(stringResource(R.string.discovery_library_body), style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)
-                Button(onClick = onBrowse) { Text(stringResource(R.string.discovery_library_action)) }
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    Button(onClick = onBrowse) { Text(stringResource(R.string.discovery_library_action)) }
+                    TextButton(onClick = onImport) { Text(stringResource(R.string.import_file)) }
+                }
+                TextButton(onClick = onShelf) { Text(stringResource(R.string.shelf_import)) }
             }
         }
     }

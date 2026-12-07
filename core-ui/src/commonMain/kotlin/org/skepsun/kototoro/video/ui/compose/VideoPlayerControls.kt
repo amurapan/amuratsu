@@ -95,6 +95,7 @@ data class VideoPlayerControlState(
     val subtitle: String? = null,
     val positionMs: Long = 0L,
     val durationMs: Long = 0L,
+    val finishTimeLabel: String? = null,
     val isPlaying: Boolean = false,
     val controlsVisible: Boolean = true,
     val isScreenLocked: Boolean = false,
@@ -362,6 +363,9 @@ fun VideoPlayerBottomControls(
                 )
                 Text(text = "/", style = MaterialTheme.typography.labelMedium, modifier = Modifier.padding(horizontal = 2.dp))
                 Text(text = formatPlaybackTime(state.durationMs), style = MaterialTheme.typography.labelMedium)
+                state.finishTimeLabel?.let { label ->
+                    Text(label, modifier = Modifier.padding(start = 8.dp), style = MaterialTheme.typography.labelSmall)
+                }
             }
             BoxWithConstraints(modifier = Modifier.fillMaxWidth()) {
                 // The tier is the shared, tested rule (see VideoPlayerActionLayout): the row never needs a sideways

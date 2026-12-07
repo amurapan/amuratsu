@@ -123,6 +123,7 @@ class FavouritesContainerViewModelTest {
             settings = settings,
             favouritesRepository = favouritesRepository,
             sourcesRepository = mockk(relaxed = true),
+            releaseCalendar = mockk(relaxed = true),
             mangaRepositoryFactory = mockk<ContentRepository.Factory>(relaxed = true),
             mangaDataRepository = mockk<ContentDataRepository>(relaxed = true),
             localStorageChanges = MutableSharedFlow<LocalContent?>(),

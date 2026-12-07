@@ -259,6 +259,8 @@ class NovelReaderActivity :
     lateinit var scrollTimerFactory: org.skepsun.kototoro.reader.ui.ScrollTimer.Factory
 
     private lateinit var scrollTimer: org.skepsun.kototoro.reader.ui.ScrollTimer
+    private val seriesGlossary by lazy { SeriesGlossary(this) }
+    private val glossaryTerm = androidx.compose.runtime.mutableStateOf<String?>(null)
     private lateinit var manga: Content
 
     /** Chapters whose translation is stored for the current settings; drives the chapter panel badge. */
@@ -862,6 +864,7 @@ class NovelReaderActivity :
         )
         setFullscreenComposeContent {
             KototoroTheme {
+                glossaryTerm.value?.let { term -> SeriesGlossaryDialog(manga.id, term, seriesGlossary) { glossaryTerm.value = null } }
                 val presentationConfig = LocalUiPresentationConfig.current
                 val state by composeReaderViewModel.uiState.collectAsStateWithLifecycle()
                 BackHandler(
@@ -1735,6 +1738,10 @@ class NovelReaderActivity :
                 startActivity(ShareHelper(this).getShareTextIntent(selection.text))
                 clearNovelTextSelection(selection)
             }
+            NovelTextSelectionAction.GLOSSARY -> {
+                glossaryTerm.value = selection.text.trim().take(120)
+                selection.clear()
+            }
             NovelTextSelectionAction.DICTIONARY -> {
                 openNovelDictionary(selection.text)
                 clearNovelTextSelection(selection)
@@ -1800,6 +1807,10 @@ class NovelReaderActivity :
             }
             NovelTextSelectionAction.SHARE -> {
                 startActivity(ShareHelper(this).getShareTextIntent(marking.selectedText))
+                clearNovelMarkingSelection()
+            }
+            NovelTextSelectionAction.GLOSSARY -> {
+                glossaryTerm.value = marking.selectedText.trim().take(120)
                 clearNovelMarkingSelection()
             }
             NovelTextSelectionAction.DICTIONARY -> {
@@ -2128,7 +2139,7 @@ class NovelReaderActivity :
         runCatching {
             val intent = Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
-            service.startTts(tokens, startIndex)
+            service.startTts(seriesGlossary.spoken(manga.id, tokens), startIndex)
         }.onFailure {
             android.util.Log.e("NovelReaderActivity", "Failed to start selected text TTS", it)
             showReaderMessage(getString(R.string.novel_reader_tts_start_failed, it.message ?: ""), 2000L)
@@ -2442,7 +2453,7 @@ class NovelReaderActivity :
         try {
             val intent = android.content.Intent(this, org.skepsun.kototoro.reader.novel.tts.TtsService::class.java)
             androidx.core.content.ContextCompat.startForegroundService(this, intent)
-            ttsService?.startTts(tokens, startIndex)
+            ttsService?.startTts(seriesGlossary.spoken(manga.id, tokens), startIndex)
         } catch (e: Exception) {
             // On Android 12+, ForegroundServiceStartNotAllowedException can be thrown.
             // Also catches SecurityException and IllegalStateException.

@@ -381,6 +381,7 @@ class DetailsViewModel @Inject constructor(
     private val spaceContentPolicy: SpaceContentPolicy,
     private val spaceBrowseScope: SpaceBrowseScope,
     private val categoryDisplayPreferences: FavouriteCategoryDisplayPreferences,
+    private val chapterTester: org.skepsun.kototoro.settings.sources.test.SourceTester,
     private val popularCatalogSources: org.skepsun.kototoro.home.data.PopularCatalogSources,
     chapterTranslationStore: org.skepsun.kototoro.reader.translate.data.ChapterTranslationStore,
 ) : ChaptersPagesViewModel(
@@ -1440,6 +1441,14 @@ class DetailsViewModel @Inject constructor(
                 catalogSourcesLoading.value = false
             }
         }
+    }
+
+    internal suspend fun checkCatalogChapter(chapter: ContentChapter): String =
+        chapterTester.checkChapter(chapter).message
+
+    internal fun preferCatalogSourceForFormat(name: String) {
+        val type = currentTrackingMetadataDetails()?.contentType ?: return
+        popularCatalogSources.setFormatPreference(type, name)
     }
 
     internal fun selectCatalogSource(content: Content, onComplete: () -> Unit) {

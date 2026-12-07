@@ -24,5 +24,5 @@ internal data class DiscoveryTitle(
 ) {
     fun title(russian: Boolean) = if (russian) alternate.ifBlank { name } else name
 
-    fun matches(query: String) = listOf(name, alternate, credit).any { it.contains(query, ignoreCase = true) }
+    fun matches(query: String) = searchRank(query.discoveryKey()) < 5
 }

@@ -208,10 +208,11 @@ fun SearchResultsRoute(
     onSaveSelection: (Set<Content>) -> Unit,
     onFavouriteSelection: (Set<Content>) -> Unit,
     isPickMode: Boolean,
+    includeCatalogs: Boolean = true,
 ) {
     val listModels by viewModel.list.collectAsStateWithLifecycle()
-    val catalogMatches = if (isPickMode) emptyMap() else viewModel.catalogMatches.collectAsStateWithLifecycle().value
-    val otherCatalogs = if (isPickMode) emptyMap() else viewModel.otherCatalogs.collectAsStateWithLifecycle().value
+    val catalogMatches = if (isPickMode || !includeCatalogs) emptyMap() else viewModel.catalogMatches.collectAsStateWithLifecycle().value
+    val otherCatalogs = if (isPickMode || !includeCatalogs) emptyMap() else viewModel.otherCatalogs.collectAsStateWithLifecycle().value
     var catalogPreview by remember { mutableStateOf<org.skepsun.kototoro.search.discovery.DiscoveryTitle?>(null) }
     catalogPreview?.let { title ->
         DiscoveryTitleSheet(title, catalogRouter, { catalogPreview = null }, { text, format ->

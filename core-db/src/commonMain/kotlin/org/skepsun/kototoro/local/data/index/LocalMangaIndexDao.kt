@@ -7,6 +7,9 @@ import androidx.room.Upsert
 @Dao
 interface LocalContentIndexDao {
 
+    @Query("SELECT EXISTS(SELECT 1 FROM local_index)")
+    fun observeHasContent(): kotlinx.coroutines.flow.Flow<Boolean>
+
     @Query("SELECT path FROM local_index WHERE manga_id = :mangaId")
     suspend fun findPath(mangaId: Long): String?
 

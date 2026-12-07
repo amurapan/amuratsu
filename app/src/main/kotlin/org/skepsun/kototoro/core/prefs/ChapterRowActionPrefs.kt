@@ -15,6 +15,8 @@ class ChapterRowActionPrefs(
     val showDownload: Boolean,
     val showTranslate: Boolean,
     val showThumbnails: Boolean,
+    val hideSpoilers: Boolean,
+    val setHideSpoilers: (Boolean) -> Unit,
     private val updateDownload: (Boolean) -> Unit,
     private val updateTranslate: (Boolean) -> Unit,
     private val updateThumbnails: (Boolean) -> Unit,
@@ -39,11 +41,14 @@ fun rememberChapterRowActionPrefs(): ChapterRowActionPrefs {
     val showThumbnails by settings.observeAsState(AppSettings.KEY_CHAPTER_THUMBNAILS) {
         isChapterThumbnailsEnabled
     }
-    return remember(settings, showDownload, showTranslate, showThumbnails) {
+    val hideSpoilers by settings.observeAsState(AppSettings.KEY_HIDE_UNREAD_CHAPTER_DETAILS) { hideUnreadChapterDetails }
+    return remember(settings, showDownload, showTranslate, showThumbnails, hideSpoilers) {
         ChapterRowActionPrefs(
             showDownload = showDownload,
             showTranslate = showTranslate,
             showThumbnails = showThumbnails,
+            hideSpoilers = hideSpoilers,
+            setHideSpoilers = { settings.hideUnreadChapterDetails = it },
             updateDownload = { settings.isChapterDownloadButtonVisible = it },
             updateTranslate = { settings.isChapterTranslateButtonVisible = it },
             updateThumbnails = { settings.isChapterThumbnailsEnabled = it },

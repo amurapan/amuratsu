@@ -75,6 +75,7 @@ class MainStateNavigator(
                 pinnedOnly = request.pinnedOnly,
                 hideEmpty = request.hideEmpty,
                 languagePresetId = request.languagePresetId,
+                catalogFirst = request.catalogFirst,
             ),
         )
     }

@@ -1124,6 +1124,12 @@ private fun ExpandedPaneUtilityDock(
                         },
                     )
                     CompactDropdownMenuItem(
+                        text = { Text(stringResource(R.string.hide_unread_spoilers)) },
+                        leadingIcon = { DetailsMenuIcon(R.drawable.ic_book_page) },
+                        trailingIcon = { MenuSelectionIndicator(selected = rowActions.hideSpoilers) },
+                        onClick = { expanded = false; rowActions.setHideSpoilers(!rowActions.hideSpoilers) },
+                    )
+                    CompactDropdownMenuItem(
                         text = { Text(stringResource(R.string.chapter_show_thumbnails)) },
                         leadingIcon = {
                             DetailsMenuIcon(R.drawable.ic_images)

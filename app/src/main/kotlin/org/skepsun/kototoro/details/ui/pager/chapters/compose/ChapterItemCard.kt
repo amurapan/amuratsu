@@ -57,8 +57,9 @@ fun ChapterListCard(
     onTranslate: (() -> Unit)? = null,
     /** Falls back to the chapter's first page when the source gives it no artwork. */
     showFirstPageThumbnail: Boolean = false,
+    hideSpoilers: Boolean = false,
 ) = SharedChapterListCard(
-    item = item.cardData(),
+    item = item.cardData(hideSpoilers),
     isSelected = isSelected,
     onClick = onClick,
     onLongClick = onLongClick,
@@ -67,7 +68,7 @@ fun ChapterListCard(
     // The row's click target stops before the trailing buttons, so on a television RIGHT steps from
     // the title onto the download / translate buttons instead of leaving the panel.
     focusModifier = Modifier.tvFocusable(shape = RoundedCornerShape(8.dp), borderWidth = 2.dp, addFocusTarget = false),
-    thumbnail = chapterThumbnail(item, showFirstPageThumbnail),
+    thumbnail = if (hideSpoilers) null else chapterThumbnail(item, showFirstPageThumbnail),
     thumbnailAspectRatio = chapterThumbnailAspectRatio(item),
     actions = if (onDownload != null || onTranslate != null) {
         {
@@ -131,15 +132,16 @@ fun ChapterGridCard(
     focusRequester: FocusRequester? = null,
     modifier: Modifier = Modifier,
     showFirstPageThumbnail: Boolean = false,
+    hideSpoilers: Boolean = false,
 ) = SharedChapterGridCard(
-    item = item.cardData(),
+    item = item.cardData(hideSpoilers),
     isSelected = isSelected,
     onClick = onClick,
     onLongClick = onLongClick,
     focusRequester = focusRequester,
     modifier = modifier,
     focusModifier = Modifier.tvFocusable(shape = RoundedCornerShape(8.dp), borderWidth = 3.dp, addFocusTarget = false),
-    thumbnail = chapterThumbnail(item, showFirstPageThumbnail),
+    thumbnail = if (hideSpoilers) null else chapterThumbnail(item, showFirstPageThumbnail),
     thumbnailAspectRatio = chapterThumbnailAspectRatio(item),
 )
 
@@ -215,9 +217,10 @@ private fun firstPageThumbnail(chapter: ContentChapter): (@Composable BoxScope.(
 }
 
 @Composable
-private fun ChapterListItem.cardData() = ChapterCardData(
-    title = getTitle(LocalContext.current.resources),
-    description = description,
+private fun ChapterListItem.cardData(hideSpoilers: Boolean) = ChapterCardData(
+    title = if (hideSpoilers) listOfNotNull(chapter.volumeString(), chapter.numberString()).joinToString(" · ")
+        .ifBlank { stringResource(R.string.hidden_release_title) } else getTitle(LocalContext.current.resources),
+    description = if (hideSpoilers) "" else description,
     isCurrent = isCurrent,
     isUnread = isUnread,
     isBookmarked = isBookmarked,

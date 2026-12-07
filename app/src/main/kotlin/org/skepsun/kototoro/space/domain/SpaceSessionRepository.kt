@@ -32,6 +32,7 @@ sealed interface SpaceRouteSnapshot {
         val pinnedOnly: Boolean,
         val hideEmpty: Boolean,
         val languagePresetId: Long = -1L,
+        val catalogFirst: Boolean = false,
     ) : SpaceRouteSnapshot
 }
 

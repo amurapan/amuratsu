@@ -488,6 +488,7 @@ internal fun novelPrimaryActions(isMarking: Boolean): List<NovelTextSelectionAct
 
 internal fun novelOverflowActions(): List<NovelTextSelectionAction> = listOf(
     NovelTextSelectionAction.DICTIONARY,
+    NovelTextSelectionAction.GLOSSARY,
     NovelTextSelectionAction.SHARE,
 )
 
@@ -510,6 +511,7 @@ private fun actionLabel(
     NovelTextSelectionAction.ASK_AI -> stringResource(R.string.novel_selection_ask_ai)
     NovelTextSelectionAction.LISTEN -> stringResource(R.string.novel_selection_listen)
     NovelTextSelectionAction.SHARE -> stringResource(R.string.share)
+    NovelTextSelectionAction.GLOSSARY -> stringResource(R.string.glossary_title)
     NovelTextSelectionAction.DICTIONARY -> stringResource(R.string.novel_selection_dictionary)
     NovelTextSelectionAction.HIGHLIGHT -> if (isMarking) {
         stringResource(R.string.novel_selection_highlighted)
@@ -577,6 +579,7 @@ private fun SelectionActionButton(
 private fun actionIcon(action: NovelTextSelectionAction): Int = when (action) {
     NovelTextSelectionAction.COPY -> R.drawable.ic_copy
     NovelTextSelectionAction.SHARE -> R.drawable.ic_share
+    NovelTextSelectionAction.GLOSSARY -> R.drawable.ic_book_page
     NovelTextSelectionAction.DICTIONARY -> R.drawable.ic_search
     NovelTextSelectionAction.BOOKMARK -> R.drawable.ic_bookmark
     NovelTextSelectionAction.HIGHLIGHT -> R.drawable.ic_select_range

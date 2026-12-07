@@ -56,6 +56,7 @@ class PopularCatalogSources @Inject constructor(
         if (knownTitles.isEmpty()) return@withContext Resolution()
         val health = availability.observeHealth().first()
         val preferred = preferredSource(details)
+        val formatPreferred = preferences.getString("format:${type.name}", null)
         val locale = Locale.getDefault().language
         val eligible = sources.getEnabledSources().asSequence()
             .filter { source -> !source.isNsfw() && source !is StarterSource }
@@ -67,6 +68,7 @@ class PopularCatalogSources @Inject constructor(
             }
             .distinctBy { it.name }
             .sortedWith(compareByDescending<org.skepsun.kototoro.parsers.model.ContentSource> { it.name == preferred }
+                .thenByDescending { it.name == formatPreferred }
                 .thenByDescending { it in builtinCatalogSources }
                 .thenByDescending { health[it.name]?.status == SourceHealthStatus.VERIFIED }
                 .thenByDescending { it.locale.substringBefore('-') == locale }
@@ -103,6 +105,10 @@ class PopularCatalogSources @Inject constructor(
         preferences.edit().putString(preferenceKey(details), source.source.name).apply()
     }
 
+    fun setFormatPreference(type: ContentType, name: String) {
+        preferences.edit().putString("format:${type.name}", name).apply()
+    }
+
     suspend fun copyProgress(previous: Content, target: Content) {
         val chapters = target.chapters.orEmpty()
         if (previous.id == target.id || chapters.isEmpty()) return
@@ -113,17 +119,15 @@ class PopularCatalogSources @Inject constructor(
             val original = previous.chapters.orEmpty().firstOrNull { it.id == old.chapterId }
                 ?: return@withTransaction
             val title = original.title?.let(::normalizeStrictTitleKey)?.takeIf(String::isNotEmpty)
+            val numbered = chapters.filter { original.number > 0 && it.number == original.number && it.volume == original.volume }
+            val match = numbered.singleOrNull()
+                ?: numbered.singleOrNull { title != null && it.title?.let(::normalizeStrictTitleKey) == title }
+                ?: chapters.singleOrNull { title != null && it.title?.let(::normalizeStrictTitleKey) == title }
                 ?: return@withTransaction
-            val match = chapters.singleOrNull {
-                it.number == original.number && it.volume == original.volume &&
-                    it.title?.let(::normalizeStrictTitleKey) == title
-            } ?: return@withTransaction
             history.upsert(
                 old.copy(
                     mangaId = target.id,
                     chapterId = match.id,
-                    page = 0,
-                    scroll = 0f,
                     percent = chapters.indexOf(match).toFloat() / chapters.size,
                     updatedAt = System.currentTimeMillis(),
                     chaptersCount = chapters.size,

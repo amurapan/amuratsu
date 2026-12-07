@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.search.ui.compose
 
+import org.skepsun.kototoro.search.discovery.libraryContent
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.compose.foundation.rememberScrollState
@@ -8,7 +9,8 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.*
-import androidx.compose.runtime.Composable
+import androidx.compose.runtime.*
+import org.skepsun.kototoro.search.discovery.discoveryPicks
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -30,7 +32,12 @@ import org.skepsun.kototoro.search.discovery.DiscoveryTitle
 internal fun isDiscoveryRussian() = LocalConfiguration.current.locales[0].language == "ru"
 
 @Composable
-internal fun DiscoveryTitleRow(title: DiscoveryTitle, onClick: () -> Unit) {
+internal fun DiscoveryTitleRow(
+    title: DiscoveryTitle,
+    shelves: List<String> = emptyList(),
+    editShelves: (() -> Unit)? = null,
+    onClick: () -> Unit,
+) {
     val russian = isDiscoveryRussian()
     Surface(onClick = onClick, color = MaterialTheme.colorScheme.surfaceContainerLow,
         shape = RoundedCornerShape(16.dp)) {
@@ -47,6 +54,13 @@ internal fun DiscoveryTitleRow(title: DiscoveryTitle, onClick: () -> Unit) {
                     style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant,
                     maxLines = 1, overflow = TextOverflow.Ellipsis)
             }
+            if (editShelves != null) {
+                if (shelves.isEmpty()) IconButton(onClick = editShelves) {
+                    Icon(painterResource(R.drawable.ic_heart_outline), stringResource(R.string.discovery_choose_shelf))
+                } else TextButton(onClick = editShelves, modifier = Modifier.widthIn(max = 110.dp)) {
+                    Text(shelves.joinToString(" · "), maxLines = 2, overflow = TextOverflow.Ellipsis)
+                }
+            }
         }
     }
 }
@@ -59,6 +73,17 @@ internal fun DiscoveryTitleSheet(
 ) {
     val russian = isDiscoveryRussian()
     val context = LocalContext.current
+    val journal = remember(context) { org.skepsun.kototoro.favourites.ui.compose.LibraryJournal(context) }
+    var related by remember(item) { mutableStateOf<DiscoveryTitle?>(null) }
+    related?.let { match ->
+        DiscoveryTitleSheet(match, router, { related = null }, onFind)
+        return
+    }
+    val neighbours = remember(item) {
+        discoveryPicks.asSequence().filter { it.format != item.format && !journal.hidden(it.libraryContent().id) }
+            .map { it to it.genres.intersect(item.genres.toSet()) }.filter { it.second.isNotEmpty() }
+            .sortedByDescending { it.second.size }.distinctBy { it.first.format }.take(2).toList()
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(start = 22.dp, end = 22.dp, bottom = 20.dp),
             verticalArrangement = Arrangement.spacedBy(10.dp)) {
@@ -77,12 +102,27 @@ internal fun DiscoveryTitleSheet(
             Button(onClick = { onFind(item.title(russian), item.format) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.discovery_source_search))
             }
+            OutlinedButton(onClick = { router.showFavoriteDialog(item.libraryContent()) }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.discovery_choose_shelf))
+            }
             if (item.title(russian) != item.name) TextButton(onClick = { onFind(item.name, item.format) }) {
                 Text(stringResource(R.string.discovery_original))
             }
             val url = item.url?.takeIf { it.startsWith("https://") }
             if (url != null) OutlinedButton(onClick = { router.openExternalBrowser(url) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(if (item.format == DiscoveryFormat.BOOKS) R.string.discovery_read else R.string.discovery_info))
+            }
+            if (neighbours.isNotEmpty()) {
+                Text(stringResource(R.string.discovery_cross_format), style = MaterialTheme.typography.titleMedium)
+                neighbours.forEach { (candidate, shared) ->
+                    val tags = shared.mapNotNull(genreLabels::get).map { stringResource(it) }
+                    TextButton(onClick = { related = candidate }) {
+                        Text(listOf(candidate.title(russian), stringResource(candidate.format.label), tags.joinToString(", ")).joinToString(" · "))
+                    }
+                }
+            }
+            if (item in discoveryPicks) TextButton(onClick = { journal.snooze(item.libraryContent().id, 7); onDismiss() }) {
+                Text(stringResource(R.string.catalog_snooze_week))
             }
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 TextButton(onClick = {

@@ -32,6 +32,7 @@ data class SearchNavKey(
     val pinnedOnly: Boolean = false,
     val hideEmpty: Boolean = false,
     val languagePresetId: Long = -1L,
+    val catalogFirst: Boolean = false,
 ) : MainNavKey
 
 @Serializable

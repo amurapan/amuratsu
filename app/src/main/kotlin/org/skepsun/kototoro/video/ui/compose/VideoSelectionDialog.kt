@@ -43,6 +43,8 @@ internal data class VideoSelectionDialogState(
     val selectedIndex: Int,
     val anchorBounds: IntRect = IntRect.Zero,
     val placement: PlayerMenuPlacement = PlayerMenuPlacement.BesideAnchor,
+    val onPreview: ((Int) -> Unit)? = null,
+    val previewCount: Int = 0,
     val onSelect: (Int) -> Unit,
 )
 
@@ -124,6 +126,12 @@ internal fun VideoSelectionDialog(
                                 overflow = TextOverflow.Ellipsis,
                                 modifier = Modifier.weight(1f),
                             )
+                            if (state.onPreview != null && index < state.previewCount) {
+                                androidx.compose.material3.IconButton(onClick = { state.onPreview.invoke(index) }) {
+                                    Icon(androidx.compose.ui.res.painterResource(org.skepsun.kototoro.R.drawable.ic_play),
+                                        androidx.compose.ui.res.stringResource(org.skepsun.kototoro.R.string.audio_preview), tint = Color.White)
+                                }
+                            }
                             if (index == state.selectedIndex) {
                                 Icon(
                                     imageVector = Icons.Filled.Check,

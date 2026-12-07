@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.main.ui
 
+import org.skepsun.kototoro.core.prefs.withLocalContent
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.Dispatchers
@@ -47,9 +48,17 @@ class MainViewModel @Inject constructor(
     private val appUpdateRepository: AppUpdateRepository,
     trackingRepository: TrackingRepository,
     private val settings: AppSettings,
+    database: org.skepsun.kototoro.core.db.MangaDatabase,
     readingResumeEnabledUseCase: ReadingResumeEnabledUseCase,
     private val contentDataRepository: ContentDataRepository,
 ) : BaseViewModel() {
+
+    val navigationItems = kotlinx.coroutines.flow.combine(
+        settings.observeAsFlow(AppSettings.KEY_NAV_MAIN) { mainNavItems },
+        database.getLocalContentIndexDao().observeHasContent(),
+    ) { configured, hasLocalContent ->
+        configured.withLocalContent(hasLocalContent)
+    }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), settings.mainNavItems.withLocalContent(false))
 
     val onOpenReader = MutableEventFlow<MainReaderRequest>()
 

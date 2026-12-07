@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.core.nav
 
+import org.skepsun.kototoro.search.discovery.discoveryTitle
 import android.app.Activity
 import android.content.ActivityNotFoundException
 import android.content.Context
@@ -265,7 +266,23 @@ class AppRouter(
         startActivity(SourcePresetListActivity::class.java)
     }
 
+    internal fun showSavedDiscovery(content: Content): Boolean {
+        val title = content.discoveryTitle() ?: return false
+        val host = activity as? BaseComposeActivity ?: return false
+        val modalKey = "discovery/${content.id}"
+        host.showComposeModal(modalKey) {
+            org.skepsun.kototoro.search.ui.compose.DiscoveryTitleSheet(title, this,
+                onDismiss = { host.dismissComposeModal(modalKey) },
+                onFind = { query, format ->
+                    host.dismissComposeModal(modalKey)
+                    openSearch(query, contentKinds = setOf(format.scope), hideEmpty = true)
+                })
+        }
+        return true
+    }
+
     fun openDetails(manga: Content, anchor: View? = null) {
+        if (showSavedDiscovery(manga)) return
         val context = contextOrNull() ?: return
         val intent = detailsIntent(context, manga)
         startActivity(intent, null)

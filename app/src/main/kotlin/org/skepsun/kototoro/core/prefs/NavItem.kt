@@ -32,6 +32,9 @@ internal val migratedLegacyThreeNavItems = listOf(
 
 internal fun Iterable<NavItem>.limitMainNavigationItems(): List<NavItem> = MainNavigationRules.limit(this)
 
+internal fun List<NavItem>.withLocalContent(hasContent: Boolean): List<NavItem> =
+    if (!hasContent && this == defaultMainNavItems) this - NavItem.LOCAL else this
+
 @Keep
 enum class NavItem(
     @IdRes val id: Int,

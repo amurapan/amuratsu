@@ -300,6 +300,42 @@ class Media3VideoPlayerEngine(
         exoPlayer.volume = (volume / 100.0).toFloat().coerceIn(0f, 1f)
     }
 
+    private var nightAudioRequested = false
+    private var nightEffect: android.media.audiofx.AudioEffect? = null
+
+    override fun setNightAudio(enabled: Boolean): Boolean {
+        nightAudioRequested = enabled
+        nightEffect?.release()
+        nightEffect = null
+        if (!enabled) return true
+        if (android.os.Build.VERSION.SDK_INT < 28 || exoPlayer.audioSessionId <= 0) return false
+        nightEffect = runCatching { createNightCompressor(exoPlayer.audioSessionId) }.getOrNull()
+        return nightEffect != null
+    }
+
+    @androidx.annotation.RequiresApi(28)
+    private fun createNightCompressor(sessionId: Int): android.media.audiofx.AudioEffect {
+        val config = android.media.audiofx.DynamicsProcessing.Config.Builder(
+            android.media.audiofx.DynamicsProcessing.VARIANT_FAVOR_FREQUENCY_RESOLUTION,
+            2, false, 0, true, 1, false, 0, true,
+        ).build()
+        val effect = android.media.audiofx.DynamicsProcessing(0, sessionId, config)
+        try {
+            val band = effect.getMbcBandByChannelIndex(0, 0)
+            band.threshold = -22f
+            band.ratio = 4f
+            band.attackTime = 12f
+            band.releaseTime = 180f
+            band.postGain = 4f
+            effect.setMbcBandAllChannelsTo(0, band)
+            effect.enabled = true
+            return effect
+        } catch (error: RuntimeException) {
+            effect.release()
+            throw error
+        }
+    }
+
     override fun setVolumeBoost(enabled: Boolean) {
         volumeBoostEnabled = enabled
         applyLoudnessEnhancer()
@@ -511,10 +547,13 @@ class Media3VideoPlayerEngine(
     }
 
     override fun onAudioSessionIdChanged(audioSessionId: Int) {
+        if (nightAudioRequested) setNightAudio(true)
         applyLoudnessEnhancer()
     }
 
     override fun release() {
+        nightEffect?.release()
+        nightEffect = null
         handler.removeCallbacks(positionTicker)
         pendingSeekDiagnostic = null
         loudnessEnhancer?.release()

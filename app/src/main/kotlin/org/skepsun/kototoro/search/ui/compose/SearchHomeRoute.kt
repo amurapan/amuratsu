@@ -42,7 +42,7 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.discovery.*
 import org.skepsun.kototoro.search.domain.*
 
-private val genreLabels = mapOf(
+internal val genreLabels = mapOf(
     "fantasy" to R.string.discovery_fantasy, "mystery" to R.string.discovery_mystery,
     "scifi" to R.string.discovery_scifi, "adventure" to R.string.discovery_adventure,
     "drama" to R.string.discovery_drama, "romance" to R.string.discovery_romance,
@@ -70,8 +70,12 @@ internal fun SearchHomeRoute(
     val russian = isDiscoveryRussian()
     val chosen = format
     val needle = query.trim()
-    val scopePicks = remember(chosen, genre) {
-        discoveryPicks.filter { (chosen == null || it.format == chosen) && (genre == null || genre in it.genres) }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val journal = remember(context) { org.skepsun.kototoro.favourites.ui.compose.LibraryJournal(context) }
+    var revision by remember { mutableIntStateOf(0) }
+    LaunchedEffect(journal) { journal.changes().collect { revision++ } }
+    val scopePicks = remember(chosen, genre, revision) {
+        discoveryPicks.filter { !journal.hidden(it.libraryContent().id) && (chosen == null || it.format == chosen) && (genre == null || genre in it.genres) }
     }
     val matching = remember(scopePicks, needle) { scopePicks.filter { it.matches(needle) } }
     var retry by remember(chosen) { mutableIntStateOf(0) }
@@ -81,6 +85,8 @@ internal fun SearchHomeRoute(
             if (liveFormat != null) value = runCatchingCancellable { viewModel.browse(liveFormat, refresh = retry != 0) }
         }
     }
+    val visibleTitles = remember(remote, matching) { (remote?.getOrNull().orEmpty() + matching).distinct() }
+    val badges by remember(visibleTitles) { viewModel.shelves(visibleTitles) }.collectAsStateWithLifecycle(emptyMap())
     LaunchedEffect(chosen, genre) { listState.scrollToItem(0) }
     LaunchedEffect(focusOnOpen, active) {
         if (focusOnOpen && active) {
@@ -97,21 +103,21 @@ internal fun SearchHomeRoute(
         }
     }
     BackHandler(enabled = active && preview == null && (query.isNotEmpty() || genre != null || chosen != null)) { back() }
-    fun submit(text: String, type: DiscoveryFormat?) {
+    fun submit(text: String, type: DiscoveryFormat?, catalogFirst: Boolean = true) {
         val trimmed = text.trim()
         if (trimmed.isEmpty()) return
         preview = null
         keyboard?.hide()
         viewModel.record(trimmed)
         onSearch(SearchNavigationRequest(trimmed, SearchKind.SIMPLE, ALL_SOURCE_TYPES,
-            type?.let { setOf(it.scope) } ?: ALL_SEARCH_CONTENT_KINDS, null, false, true, requestId = System.nanoTime()))
+            type?.let { setOf(it.scope) } ?: ALL_SEARCH_CONTENT_KINDS, null, false, true, requestId = System.nanoTime(), catalogFirst = catalogFirst))
     }
     fun shuffle() {
         val candidates = scopePicks.filter { it != preview }
         preview = candidates.randomOrNull() ?: scopePicks.firstOrNull()
     }
     preview?.let { selected ->
-        DiscoveryTitleSheet(selected, router, { preview = null }, ::submit,
+        DiscoveryTitleSheet(selected, router, { preview = null }, { text, type -> submit(text, type, catalogFirst = false) },
             onShuffle = if (selected in scopePicks && scopePicks.size > 1) ::shuffle else null)
     }
     val palette = MaterialTheme.colorScheme
@@ -247,12 +253,12 @@ internal fun SearchHomeRoute(
                                 TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
                             }
                             result.getOrThrow().isEmpty() -> item { Text(stringResource(R.string.discovery_no_matches)) }
-                            else -> items(if (alphabetical) result.getOrThrow().sortedBy { it.title(russian).lowercase() } else result.getOrThrow()) { title -> DiscoveryTitleRow(title) { preview = title } }
+                            else -> items(if (alphabetical) result.getOrThrow().sortedBy { it.title(russian).lowercase() } else result.getOrThrow()) { title -> DiscoveryTitleRow(title, badges[title].orEmpty(), { router.showFavoriteDialog(title.libraryContent()) }) { preview = title } }
                         }
                     }
                     if ((chosen != null || genre != null || needle.isNotEmpty()) && matching.isNotEmpty()) {
                         item { DiscoveryHeading(stringResource(if (needle.isEmpty()) R.string.discovery_picks else R.string.discovery_ideas)) }
-                        items(matching) { item -> DiscoveryTitleRow(item) { preview = item } }
+                        items(matching) { item -> DiscoveryTitleRow(item, badges[item].orEmpty(), { router.showFavoriteDialog(item.libraryContent()) }) { preview = item } }
                     }
                 }
             }

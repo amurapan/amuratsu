@@ -31,6 +31,7 @@ fun CatalogSourceDialog(
     onSelect: (String) -> Unit,
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
+    onCoverage: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -41,6 +42,9 @@ fun CatalogSourceDialog(
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 } else if (options.isEmpty()) {
                     Text(uiString(if (hasSources) "popular_catalog_sources_empty" else "popular_catalog_no_sources"))
+                }
+                if (options.isNotEmpty() && onCoverage != null) {
+                    TextButton(onClick = onCoverage) { Text(uiString("catalog_compare_editions")) }
                 }
                 options.forEach { option ->
                     Row(
