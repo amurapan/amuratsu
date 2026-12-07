@@ -493,7 +493,7 @@ fun SearchResultsRoute(
             otherCatalogs.forEach { (format, titles) ->
                 item(key = "discovery/${format.name}") {
                     Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
-                        org.skepsun.kototoro.core.ui.search.DiscoveryHeading(stringResource(format.label) + " · " + format.provider)
+                        org.skepsun.kototoro.core.ui.search.DiscoveryHeading(stringResource(format.label) + " · " + if (format == org.skepsun.kototoro.search.discovery.DiscoveryFormat.MOVIES) "Wikipedia" else format.provider)
                         androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             items(titles.size) { index ->
                                 Box(Modifier.width(248.dp)) {

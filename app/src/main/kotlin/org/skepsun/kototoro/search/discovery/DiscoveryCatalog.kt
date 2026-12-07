@@ -19,12 +19,13 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
 
     internal suspend fun list(format: DiscoveryFormat, query: String = ""): List<DiscoveryTitle> = withContext(Dispatchers.IO) {
         val search = query.isNotBlank()
+        val cyrillic = query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }
         val endpoint = when (format) {
             DiscoveryFormat.ANIME -> "https://shikimori.io/api/animes"
             DiscoveryFormat.MANGA -> "https://shikimori.io/api/mangas"
             DiscoveryFormat.NOVELS -> "https://shikimori.io/api/ranobe"
             DiscoveryFormat.BOOKS -> "https://gutendex.com/books/"
-            DiscoveryFormat.MOVIES -> if (search) "https://itunes.apple.com/search" else "https://itunes.apple.com/us/rss/topmovies/limit=25/json"
+            DiscoveryFormat.MOVIES -> if (search) "https://${if (cyrillic) "ru" else "en"}.wikipedia.org/w/api.php" else "https://itunes.apple.com/us/rss/topmovies/limit=25/json"
             DiscoveryFormat.SERIES -> if (search) "https://api.tvmaze.com/search/shows" else "https://api.tvmaze.com/shows"
         }
         val url = endpoint.toHttpUrl().newBuilder().apply {
@@ -36,11 +37,18 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                 }
                 DiscoveryFormat.BOOKS -> if (search) addQueryParameter("search", query)
                 DiscoveryFormat.MOVIES -> if (search) {
-                    addQueryParameter("term", query)
-                    addQueryParameter("entity", "movie")
-                    addQueryParameter("country", "us")
-                    addQueryParameter("explicit", "No")
-                    addQueryParameter("limit", "20")
+                    val title = query.replace('"', ' ').take(160)
+                    val template = if (cyrillic) "Фильм" else "Infobox film"
+                    addQueryParameter("action", "query")
+                    addQueryParameter("generator", "search")
+                    addQueryParameter("gsrsearch", "intitle:\"$title\" hastemplate:\"$template\"")
+                    addQueryParameter("gsrlimit", "12")
+                    addQueryParameter("format", "json")
+                    addQueryParameter("formatversion", "2")
+                    addQueryParameter("prop", "info|pageimages")
+                    addQueryParameter("inprop", "url")
+                    addQueryParameter("piprop", "thumbnail")
+                    addQueryParameter("pithumbsize", "160")
                 }
                 DiscoveryFormat.SERIES -> if (search) addQueryParameter("q", query) else addQueryParameter("page", "0")
             }
@@ -52,7 +60,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
         }
         val entries = when (format) {
             DiscoveryFormat.BOOKS -> JSONObject(raw).getJSONArray("results")
-            DiscoveryFormat.MOVIES -> if (search) JSONObject(raw).getJSONArray("results")
+            DiscoveryFormat.MOVIES -> if (search) JSONObject(raw).optJSONObject("query")?.optJSONArray("pages") ?: JSONArray()
                 else JSONObject(raw).getJSONObject("feed").getJSONArray("entry")
             else -> JSONArray(raw)
         }
@@ -72,8 +80,8 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                         cover = item.optJSONObject("formats")?.text("image/jpeg"),
                         url = "https://www.gutenberg.org/ebooks/${item.getInt("id")}",
                     )
-                    DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("trackName"),
-                        credit = item.text("releaseDate").take(4), cover = item.text("artworkUrl100"), url = item.text("trackViewUrl"))
+                    DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("title").substringBefore(" ("),
+                        credit = "Wikipedia", cover = item.optJSONObject("thumbnail")?.text("source"), url = item.text("fullurl"))
                     else DiscoveryTitle(format, item.label("im:name"), credit = item.label("im:releaseDate").take(4),
                         cover = item.optJSONArray("im:image")?.optJSONObject(2)?.text("label"), url = item.label("id"))
                     DiscoveryFormat.SERIES -> (item.optJSONObject("show") ?: item).let { show ->
