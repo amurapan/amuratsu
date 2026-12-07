@@ -40,6 +40,10 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
         if (fullscreen) onToggleFullscreen?.invoke()
         controller.backToDetails()
     }
+    var handoffAt by remember(state.chapter?.id) { mutableStateOf<Int?>(null) }
+    handoffAt?.let { page -> state.content?.let { work -> state.chapter?.let { chapter ->
+        DesktopContinueCode(work, chapter, page) { handoffAt = null }
+    } } }
     val settings = state.readerSettings
     val continuous = settings.mode.isContinuous
     val horizontalStrip = settings.mode == DesktopReaderMode.CONTINUOUS_HORIZONTAL
@@ -109,6 +113,12 @@ internal fun DesktopReader(controller: DesktopController, state: DesktopAppState
                 onBack = ::back, onChapters = { panel = DesktopReaderPanel.CHAPTERS },
                 onOptions = { panel = DesktopReaderPanel.OPTIONS }, onBookmarks = { panel = DesktopReaderPanel.BOOKMARKS },
                 onInteraction = { focus.requestFocus() })
+            if (controlsVisible && panel == null && state.content?.publicUrl?.startsWith("https://") == true) {
+                androidx.compose.material3.TextButton(onClick = { handoffAt = state.pageIndex },
+                    modifier = Modifier.align(Alignment.TopEnd).padding(top = 58.dp, end = 12.dp)) {
+                    androidx.compose.material3.Text(org.skepsun.kototoro.core.ui.text.uiString("continue_phone"))
+                }
+            }
             when (val selected = panel) {
                 null -> Unit
                 // Android's reader options panel, shared through core-ui.

@@ -30,6 +30,7 @@ private fun ContentChapter.coverageKey() =
 internal fun CatalogCoverageDialog(
     matches: List<Content>,
     check: suspend (ContentChapter) -> String,
+    excerpt: suspend (ContentChapter) -> String?,
     prefer: (String) -> Unit,
     onOpen: (Content, ContentChapter) -> Unit,
     onDismiss: () -> Unit,
@@ -40,6 +41,8 @@ internal fun CatalogCoverageDialog(
     }
     var filter by rememberSaveable { mutableStateOf("") }
     var selected by remember(editions) { mutableStateOf<CoverageKey?>(null) }
+    var watch by remember { mutableStateOf(false) }
+    if (watch) { ReleaseWatchDialog(matches, filter) { watch = false }; return }
     var preferred by remember { mutableStateOf<String?>(null) }
     val visible = remember(filter, keys) {
         if (filter.isBlank()) keys else keys.filter { key -> editions.values.any { rows ->
@@ -49,11 +52,44 @@ internal fun CatalogCoverageDialog(
     val context = LocalContext.current
     val scope = rememberCoroutineScope()
     val probes = remember(editions) { mutableStateMapOf<Pair<String, Long>, String?>() }
+    var compare by remember(editions) { mutableStateOf<List<Pair<Content, ContentChapter>>>(emptyList()) }
+    if (compare.isNotEmpty()) {
+        var selection by remember(compare) { mutableIntStateOf(0) }
+        var attempt by remember { mutableIntStateOf(0) }
+        val (work, chapter) = compare[selection]
+        val samples = remember(compare) { mutableStateMapOf<Pair<String, Long>, String>() }
+        val id = work.source.name to chapter.id
+        val sample by key(id, attempt) { produceState<String?>(samples[id]) {
+            if (value == null) {
+                val body = excerpt(chapter)
+                if (body != null) samples[id] = body
+                value = body.orEmpty()
+            }
+        } }
+        AlertDialog(onDismissRequest = { compare = emptyList() }, title = { Text(stringResource(R.string.compare_samples)) },
+            text = { LazyColumn(Modifier.heightIn(max = 450.dp)) {
+                items(compare.size) { index ->
+                    val (source, release) = compare[index]
+                    FilterChip(index == selection, { selection = index }, { Text(listOfNotNull(source.source.getTitle(context),
+                        release.scanlator ?: release.branch).joinToString(" · ")) })
+                }
+                item {
+                    when {
+                        sample == null -> LinearProgressIndicator(Modifier.fillMaxWidth())
+                        sample.isNullOrBlank() -> TextButton({ attempt++ }) { Text(stringResource(R.string.sample_retry)) }
+                        else -> Text(sample.orEmpty(), Modifier.padding(vertical = 8.dp))
+                    }
+                }
+            } }, confirmButton = { TextButton({ onOpen(work, chapter) }) { Text(stringResource(R.string.catalog_open_release)) } },
+            dismissButton = { TextButton({ compare = emptyList() }) { Text(stringResource(R.string.close)) } })
+        return
+    }
     ModalBottomSheet(onDismissRequest = onDismiss, sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)) {
         Column(Modifier.fillMaxWidth().fillMaxHeight(.84f).padding(horizontal = 16.dp)) {
             Text(stringResource(R.string.catalog_compare_editions), style = MaterialTheme.typography.titleLarge)
             OutlinedTextField(filter, { filter = it }, Modifier.fillMaxWidth(),
                 label = { Text(stringResource(R.string.catalog_release_filter)) }, singleLine = true)
+            if (matches.isNotEmpty()) TextButton({ watch = true }) { Text(stringResource(R.string.release_watches)) }
             LazyColumn(contentPadding = PaddingValues(vertical = 12.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
                 items(visible, key = { it.toString() }) { key ->
                     val sample = editions.values.firstNotNullOf { it[key]?.firstOrNull() }
@@ -66,6 +102,17 @@ internal fun CatalogCoverageDialog(
                                 Text(heading.ifBlank { stringResource(R.string.catalog_open_release) })
                                 Text(editions.filterValues { key in it }.keys.joinToString(" · ") { it.source.getTitle(context) },
                                     style = MaterialTheme.typography.labelSmall)
+                            }
+                        }
+                        if (selected == key) {
+                            val textEditions = editions.flatMap { (work, releases) ->
+                                val type = work.source.contentType
+                                if (type == org.skepsun.kototoro.parsers.model.ContentType.NOVEL ||
+                                    type == org.skepsun.kototoro.parsers.model.ContentType.HENTAI_NOVEL)
+                                    releases[key].orEmpty().map { work to it } else emptyList()
+                            }
+                            if (textEditions.size >= 2) TextButton({ compare = textEditions }) {
+                                Text(stringResource(R.string.compare_samples))
                             }
                         }
                         if (selected == key) editions.forEach { (work, releases) ->

@@ -43,6 +43,7 @@ class PopularCatalogSources @Inject constructor(
     private val factory: ContentRepository.Factory,
     private val aniLiberty: AniLibertyRepository,
     private val database: MangaDatabase,
+    private val observedTracks: org.skepsun.kototoro.search.discovery.ObservedTracks,
 ) {
     private val preferences = context.getSharedPreferences("popular_catalog_sources", Context.MODE_PRIVATE)
 
@@ -62,7 +63,7 @@ class PopularCatalogSources @Inject constructor(
             .filter { source -> !source.isNsfw() && source !is StarterSource }
             .filter { source ->
                 val sourceType = source.getContentType()
-                if (anime) sourceType == ContentType.VIDEO else sourceType in setOf(
+                if (anime) sourceType == ContentType.VIDEO else if (type == ContentType.NOVEL) sourceType == ContentType.NOVEL else sourceType in setOf(
                     ContentType.MANGA, ContentType.MANHUA, ContentType.MANHWA, ContentType.ONE_SHOT,
                 )
             }
@@ -95,7 +96,12 @@ class PopularCatalogSources @Inject constructor(
             }
             if (matches.size >= 5) break
         }
-        Resolution(matches.take(5), eligible.isNotEmpty())
+        val chosen = matches.take(5)
+        val id = org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem(
+            details.service.id.toString(), details.remoteId, details.url, true,
+        ).catalogLibraryId()
+        if (id != null && anime) chosen.forEach { observedTracks.rememberSource(id, it.id) }
+        Resolution(chosen, eligible.isNotEmpty())
     }
 
     fun preferredSource(details: TrackingSiteItemDetails): String? =

@@ -67,6 +67,7 @@ private typealias NovelSettingsUpdate = (NovelReaderSettings.() -> NovelReaderSe
 @Composable
 internal fun ComposeNovelReaderOptionsSheet(
     settings: NovelReaderSettings,
+    pageText: String,
     onDismiss: () -> Unit,
     onSettingsChanged: (NovelReaderSettings) -> Unit,
     onToggleTranslation: () -> Unit,
@@ -85,12 +86,18 @@ internal fun ComposeNovelReaderOptionsSheet(
         onSettingsChanged(settings.transform().normalized())
     }
     val colors = novelReaderPanelColors(novelReaderPalette(settings.themePreset, isSystemInDarkTheme()))
+    var compare by rememberSaveable { mutableStateOf(false) }
+    if (compare) FontComparisonDialog(pageText, settings, { onSettingsChanged(it); compare = false }) { compare = false }
     ReaderOptionsPanelHost(
         colors = if (eInkMode) colors.forEInk() else colors,
         surfaceMode = rememberReaderPanelSurfaceMode(eInkMode),
         onDismissRequest = onDismiss,
         quickLayer = {
-            NovelQuickLayer(
+            Column {
+                if (pageText.isNotBlank()) androidx.compose.material3.TextButton({ compare = true }) {
+                    Text(stringResource(R.string.font_on_page))
+                }
+                NovelQuickLayer(
                 settings = settings,
                 autoScrollActive = autoScrollActive,
                 update = ::update,
@@ -104,6 +111,7 @@ internal fun ComposeNovelReaderOptionsSheet(
                     }
                 },
             )
+            }
         },
         details = { dragModifier ->
             NovelDetailTabs(

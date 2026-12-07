@@ -403,6 +403,8 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
     // picture; the desktop adds its cast button, ten-second jumps, enhancement and volume through the slots.
     val enabled = !closing && player != null
     var menu by remember { mutableStateOf<Pair<PlayerMenu, Rect>?>(null) }
+    var handoffAt by remember(video.chapter.id) { mutableStateOf<Int?>(null) }
+    handoffAt?.let { position -> state.content?.let { work -> DesktopContinueCode(work, video.chapter, position) { handoffAt = null } } }
     val menuToggle = remember { PlayerMenuToggle() }
     val controlState = VideoPlayerControlState(
         title = state.content?.title.orEmpty(),
@@ -502,8 +504,14 @@ private fun PlayerContent(controller: DesktopController, state: DesktopAppState,
                 )
                 val items = desktopPlayerMoreItems(capabilities)
                 PlayerMenuWindow(canvas, anchor, 240.dp,
-                    (items.size * PlayerMenuRowHeight.value + 12).coerceAtMost(420f).dp, close) {
+                    ((items.size + 1) * PlayerMenuRowHeight.value + 12).coerceAtMost(420f).dp, close) {
                     LazyColumn(Modifier.fillMaxSize()) {
+                        if (state.content?.publicUrl?.startsWith("https://") == true) item {
+                            PlayerMenuRow(org.skepsun.kototoro.core.ui.text.uiString("continue_phone"), false, "continue-on-phone") {
+                                close()
+                                handoffAt = (mpv.position * 1000).toInt()
+                            }
+                        }
                         itemsIndexed(items) { index, item ->
                             // The diagnostics section starts below a hairline, so reading it is a decision rather than
                             // something that happens because it sat in the same grid as the everyday actions.

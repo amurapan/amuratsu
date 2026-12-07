@@ -108,6 +108,19 @@ fun KototoroFavoritesHostRoute(
     LaunchedEffect(viewModel, spaceId) {
         viewModel.bindSpace(spaceId)
     }
+    if (onBrowse != null && !LocalUiPresentationConfig.current.isTv) {
+        val empty by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
+        when {
+            uiState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            empty -> ShelfFileActions(appRouter, "", null) { load, _ ->
+                EmptyCollectionScreen(contentPadding, onBrowse, appRouter::showImportDialog, load)
+            }
+            else -> LibraryOverview(viewModel, appRouter, contentPadding) { content ->
+                if (onNavigateToDetails != null) onNavigateToDetails(content, null) else appRouter.openResolvedDetails(content)
+            }
+        }
+        return
+    }
     val globalState = viewModel.globalFavoritesState
     val selectedGroupTab by viewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by globalState.selectedSourceTags.collectAsStateWithLifecycle()
@@ -278,8 +291,7 @@ fun KototoroFavoritesHostRoute(
     }
 
     val emptyCollection by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
-    val overview = onBrowse != null && !isTvPresentation
-    val visibleTabs = compactTabsState.takeUnless { emptyCollection || overview || it.items.isEmpty() }
+    val visibleTabs = compactTabsState.takeUnless { emptyCollection || it.items.isEmpty() }
     val favoritesTopBarOverrideState = remember(
         visibleTabs,
         effectiveChildTopBarOverrideState,
@@ -328,12 +340,6 @@ fun KototoroFavoritesHostRoute(
     if (emptyCollection) {
         ShelfFileActions(appRouter, "", null) { importShelf, _ ->
             EmptyCollectionScreen(contentPadding, onBrowse ?: { appRouter.openList(org.skepsun.kototoro.core.parser.starter.StarterSource.AMURATSU_STARTER_MANGA, null, null) }, appRouter::showImportDialog, importShelf)
-        }
-        return
-    }
-    if (overview) {
-        LibraryOverview(viewModel, appRouter, contentPadding) { content ->
-            if (onNavigateToDetails != null) onNavigateToDetails(content, null) else appRouter.openResolvedDetails(content)
         }
         return
     }

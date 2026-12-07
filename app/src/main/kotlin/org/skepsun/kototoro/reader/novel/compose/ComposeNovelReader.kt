@@ -1033,6 +1033,7 @@ fun ComposeNovelReaderRoute(
     if (!state.chromeEnabled && state.settingsSheetVisible && settings != null) {
         ComposeNovelReaderOptionsSheet(
             settings = settings,
+            pageText = state.currentPageText.ifBlank { state.content.substring(state.currentPageStart.coerceIn(0, state.content.length)).take(640) },
             onDismiss = {
                 viewModel.dismissSettings()
                 onModalDismissed()

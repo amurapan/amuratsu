@@ -21,6 +21,7 @@ internal data class MainPageInsets(
     val scrolledPage: TopLevelNavKey?,
     val scrolledTop: Dp,
     val scrolledBottom: Dp,
+    val libraryOwnsHeader: Boolean = false,
 )
 
 @Composable
@@ -44,6 +45,7 @@ private class PagePadding(
         val value = insets.value
         return when (page) {
             HomeNavKey -> value.homeTop
+            org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey -> if (value.libraryOwnsHeader) value.homeTop else if (page == value.scrolledPage) value.scrolledTop else value.top
             value.scrolledPage -> value.scrolledTop
             else -> value.top
         }

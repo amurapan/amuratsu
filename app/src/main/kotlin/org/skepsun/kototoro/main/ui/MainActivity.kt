@@ -476,6 +476,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         consumeResumeSpaceIntent(intent)
         consumeSharedText(intent)
         consumeWidgetResume(intent)
+        consumeDesktopPosition(intent)
         observeFoldableState()
 
     }
@@ -486,6 +487,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
         consumeResumeSpaceIntent(intent)
         consumeSharedText(intent)
         consumeWidgetResume(intent)
+        consumeDesktopPosition(intent)
     }
 
     @javax.inject.Inject lateinit var sharedLinkResolver: ContentLinkResolver
@@ -522,6 +524,48 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
                     if (query.isNotEmpty()) openSearchInMain(query, SearchKind.SIMPLE, ALL_SOURCE_TYPES, ALL_SEARCH_CONTENT_KINDS, catalogFirst = true)
                 }
             }
+        }
+    }
+
+    @javax.inject.Inject lateinit var handoffRepos: org.skepsun.kototoro.core.parser.ContentRepository.Factory
+
+    private fun consumeDesktopPosition(intent: Intent) {
+        val uri = intent.data ?: return
+        if (intent.action != Intent.ACTION_VIEW || uri.scheme != "amuratsu" || uri.host != "continue" || uri.path != "/open") return
+        intent.data = null
+        val title = uri.getQueryParameter("title")?.take(180)?.takeIf(String::isNotBlank) ?: return
+        val link = uri.getQueryParameter("work").orEmpty().takeIf { it.isEmpty() || (it.length <= 2048 && it.startsWith("https://")) } ?: return
+        val chapter = uri.getQueryParameter("chapter")?.toLongOrNull() ?: return
+        val position = uri.getQueryParameter("position")?.toIntOrNull()?.coerceAtLeast(0) ?: return
+        val key = "continue-desktop"
+        showComposeModal(key) {
+            androidx.compose.material3.AlertDialog(onDismissRequest = { dismissComposeModal(key) },
+                title = { androidx.compose.material3.Text(getString(R.string.continue_phone)) }, text = { androidx.compose.material3.Text(title) },
+                confirmButton = { androidx.compose.material3.TextButton(onClick = {
+                    dismissComposeModal(key)
+                    lifecycleScope.launch {
+                        val content = withContext(Dispatchers.IO) { kotlinx.coroutines.withTimeoutOrNull(14_000L) {
+                            runCatchingCancellable {
+                                val id = uri.getQueryParameter("id")?.toLongOrNull()
+                                val cached = id?.let { contentDataRepository.findContentById(it, withChapters = true) }
+                                    ?.takeIf { (link.isEmpty() || it.publicUrl == link) && it.source.name == uri.getQueryParameter("source") }
+                                val work = cached ?: link.takeIf { it.isNotEmpty() }?.let { sharedLinkResolver.resolve(it.toUri()) } ?: return@runCatchingCancellable null
+                                if (work.chapters.isNullOrEmpty()) handoffRepos.create(work.source).getDetails(work) else work
+                            }.getOrNull()
+                        } }
+                        val chapters = content?.chapters.orEmpty()
+                        val exact = chapters.firstOrNull { it.id == chapter && content?.source?.name == uri.getQueryParameter("source") }
+                            ?: chapters.singleOrNull { it.number > 0 && it.number == uri.getQueryParameter("number")?.toFloatOrNull() &&
+                                it.volume == uri.getQueryParameter("volume")?.toIntOrNull() }
+                        if (content != null && exact != null) router.openReader(content,
+                            state = org.skepsun.kototoro.reader.ui.ReaderState(exact.id, position, 0))
+                        else if (content != null) router.openResolvedDetails(content)
+                        else openSearchInMain(title, SearchKind.SIMPLE, ALL_SOURCE_TYPES, ALL_SEARCH_CONTENT_KINDS, catalogFirst = true)
+                    }
+                }) { androidx.compose.material3.Text(getString(R.string.resume)) } },
+                dismissButton = { androidx.compose.material3.TextButton(onClick = { dismissComposeModal(key) }) {
+                    androidx.compose.material3.Text(getString(R.string.cancel))
+                } })
         }
     }
 
@@ -703,6 +747,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             kind = kind,
             sourceTypes = searchSuggestionViewModel.getSourceTypes(),
             contentKinds = searchSuggestionViewModel.getContentKinds(),
+            catalogFirst = kind == SearchKind.SIMPLE && searchSuggestionViewModel.getSourceTypes() == ALL_SOURCE_TYPES,
         )
         if (kind != SearchKind.TAG) {
             searchSuggestionViewModel.saveQuery(trimmedQuery)
@@ -741,6 +786,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             advancedAuthor = advancedQuery?.author?.takeIf { it.isNotBlank() },
             pinnedOnly = pinnedOnly,
             hideEmpty = hideEmpty,
+            catalogFirst = resolvedKind == SearchKind.SIMPLE && sourceTypes == ALL_SOURCE_TYPES && !pinnedOnly,
         )
         if (resolvedKind != SearchKind.TAG && trimmedQuery.isNotBlank()) {
             searchSuggestionViewModel.saveQuery(trimmedQuery)

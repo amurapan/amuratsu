@@ -15,6 +15,15 @@ data class ReadingChapterAggregateEntity(
 
 @Dao
 abstract class ReadingRecordDao {
+    @Query("SELECT * FROM reading_passes WHERE work = :id ORDER BY nextStart DESC")
+    abstract fun observePasses(id: Long): Flow<List<ReadingPassEntity>>
+
+    @Query("SELECT MAX(nextStart) FROM reading_passes WHERE work = :id")
+    abstract suspend fun latestPassStart(id: Long): Long?
+
+    @Insert
+    abstract suspend fun archivePass(pass: ReadingPassEntity)
+
 
     @Query("SELECT * FROM reading_sessions WHERE manga_id = :mangaId ORDER BY end_at DESC, start_at DESC")
     abstract fun observeSessions(mangaId: Long): Flow<List<ReadingRecordEntity>>

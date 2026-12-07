@@ -5,6 +5,8 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.ui.platform.LocalConfiguration
@@ -70,6 +72,9 @@ fun HomeScreen(
             state.recommendations.forEach { add(it.content) }
         }.associateBy { it.id }
     }
+    val journal = remember(context) { org.skepsun.kototoro.favourites.ui.compose.LibraryJournal(context) }
+    var journalRevision by androidx.compose.runtime.remember { androidx.compose.runtime.mutableIntStateOf(0) }
+    androidx.compose.runtime.LaunchedEffect(journal) { journal.changes().collect { journalRevision++ } }
     fun item(content: Content, history: ContentHistory? = null, newChapters: Int = 0): MediaHomeItem {
         val cinema = content.cinemaKind()
         val kind = if (cinema == null) content.homeMediaKind() else HomeMediaKind.CINEMA
@@ -92,7 +97,7 @@ fun HomeScreen(
             title = content.title,
             kind = kind,
             progress = progress,
-            supportingText = supportingText,
+            supportingText = listOf(supportingText, journal.reason(content.id)).filter(String::isNotBlank).joinToString(" · "),
             subtitle = if (kind == HomeMediaKind.BOOKS) content.authors.firstOrNull().orEmpty() else "",
             updateText = if (newChapters > 0) context.getString(
                 if (kind.isVideo) R.string.media_home_new_episodes else R.string.media_home_new_chapters,
@@ -102,14 +107,14 @@ fun HomeScreen(
             isPinned = content.id in pinnedResumeIds,
         )
     }
-    val recent = remember(state.recentHistoryItems, state.resumeState, configuration, pinnedResumeIds) {
+    val recent = remember(state.recentHistoryItems, state.resumeState, configuration, pinnedResumeIds, journalRevision) {
         state.recentHistoryItems.map { item(it.content, it.history) }
     }
     val updates = remember(state.recentUpdates, state.resumeState, configuration) {
         state.recentUpdates.map { item(it.content, newChapters = it.newChapters) }
     }
-    val recommendations = remember(state.recommendations, state.resumeState, configuration) {
-        state.recommendations.map { item(it.content) }
+    val recommendations = remember(state.recommendations, state.resumeState, configuration, journalRevision) {
+        state.recommendations.filterNot { journal.hidden(it.content.id) }.map { item(it.content) }
     }
     val kind = if (selectedCinemaTab != null) HomeMediaKind.CINEMA else state.selectedTab.toMediaKind()
     stateHolder.SaveableStateProvider(selectedCinemaTab?.let { "cinema:${it.name}" } ?: kind.name) {

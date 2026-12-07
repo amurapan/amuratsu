@@ -2098,6 +2098,24 @@ private fun DetailsScreenContent(
                     manga = content,
                     statsViewModel = statsViewModel,
                     snapshot = readingRecordSnapshot,
+                    passes = remember(viewModel, content.id) { viewModel.readingPasses(content.id) }
+                        .collectAsStateWithLifecycle(emptyList()).value,
+                    onNewPass = { viewModel.startReadingPass(content, unifiedRating) },
+                    readChapterIds = remember(content.chapters, historyInfo.history, readingRecordSnapshot.chapters) {
+                        val reached = readingRecordSnapshot.chapters.mapTo(mutableSetOf()) { it.chapterId }
+                        val history = historyInfo.history
+                        if (history != null) {
+                            val ordered = content.chapters.orEmpty()
+                            val last = ordered.firstOrNull { it.id == history.furthestChapterId }
+                                ?: ordered.firstOrNull { it.id == history.chapterId }
+                            if (last != null) {
+                                val branch = ordered.filter { it.branch == last.branch }.sortedWith(compareBy({ it.volume }, { it.number }))
+                                branch.take(branch.indexOf(last) + 1).mapTo(reached) { it.id }
+                            }
+                            reached.add(history.chapterId)
+                        }
+                        reached
+                    },
                     chapterTitle = { chapterId ->
                         content.chapters
                             ?.firstOrNull { it.id == chapterId }
@@ -2165,7 +2183,7 @@ private fun DetailsScreenContent(
                 var showCoverage by remember { mutableStateOf(false) }
                 if (showCoverage) {
                     CatalogCoverageDialog(
-                        matches, viewModel::checkCatalogChapter, viewModel::preferCatalogSourceForFormat,
+                        matches, viewModel::checkCatalogChapter, viewModel::catalogExcerpt, viewModel::preferCatalogSourceForFormat,
                         onOpen = { work, chapter ->
                             viewModel.selectCatalogSource(work) {
                                 detailsScreenState.setShowReadingSourceDialog(false)

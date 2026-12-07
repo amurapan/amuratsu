@@ -1,9 +1,7 @@
 package org.skepsun.kototoro.history.domain
 
 import dagger.Reusable
-import kotlinx.coroutines.joinAll
-import kotlinx.coroutines.launch
-import kotlinx.coroutines.supervisorScope
+import org.skepsun.kototoro.core.ui.util.ReversibleHandle
 import org.skepsun.kototoro.core.parser.ContentRepository
 import org.skepsun.kototoro.history.data.HistoryRepository
 import org.skepsun.kototoro.parsers.model.Content
@@ -15,36 +13,22 @@ class MarkAsReadUseCase @Inject constructor(
     private val mangaRepositoryFactory: ContentRepository.Factory,
 ) {
 
-    suspend operator fun invoke(manga: Content) {
-        val repo = mangaRepositoryFactory.create(manga.source)
-        val details = if (manga.chapters.isNullOrEmpty()) {
-            repo.getDetails(manga)
-        } else {
-            manga
-        }
-        val lastChapter = checkNotNull(details.chapters).last()
-        val pages = repo.getPages(lastChapter)
-        historyRepository.addOrUpdate(
-            manga = details,
-            chapterId = lastChapter.id,
-            page = pages.lastIndex,
-            scroll = 0,
-            percent = 1f,
-            force = true,
-        )
-    }
+    suspend operator fun invoke(manga: Content): ReversibleHandle = invoke(listOf(manga))
 
-    suspend operator fun invoke(manga: Collection<Content>) {
-        when (manga.size) {
-            0 -> Unit
-            1 -> invoke(manga.first())
-            else -> supervisorScope {
-                manga.map {
-                    launch {
-                        invoke(it)
-                    }
-                }.joinAll()
+    suspend operator fun invoke(manga: Collection<Content>): ReversibleHandle {
+        // Resolve remote metadata before opening the single undoable database transaction.
+        val positions = manga.distinctBy { it.id }.map { work ->
+            val repo = mangaRepositoryFactory.create(work.source)
+            val details = if (work.chapters.isNullOrEmpty()) repo.getDetails(work) else work
+            val last = requireNotNull(details.chapters?.lastOrNull())
+            val page = when (work.source.contentType) {
+                org.skepsun.kototoro.parsers.model.ContentType.VIDEO,
+                org.skepsun.kototoro.parsers.model.ContentType.NOVEL,
+                org.skepsun.kototoro.parsers.model.ContentType.HENTAI_NOVEL -> 0
+                else -> repo.getPages(last).lastIndex.coerceAtLeast(0)
             }
+            HistoryRepository.FinishedWork(details, last.id, page)
         }
+        return historyRepository.markFinished(positions)
     }
 }

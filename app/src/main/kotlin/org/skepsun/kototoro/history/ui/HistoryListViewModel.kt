@@ -407,7 +407,7 @@ class HistoryListViewModel @Inject constructor(
 
     fun markAsRead(items: Set<Content>) {
         launchLoadingJob(Dispatchers.Default) {
-            markAsReadUseCase(items)
+            onActionDone.call(ReversibleAction(R.string.progress_marked_finished, markAsReadUseCase(items)))
         }
     }
 

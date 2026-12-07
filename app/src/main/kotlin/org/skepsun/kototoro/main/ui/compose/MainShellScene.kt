@@ -244,7 +244,6 @@ fun MainShellScene(
     mainShellChrome: @Composable BoxScope.() -> Unit = {},
     onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit = {},
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit = {},
-    onOpenSearch: (SearchNavigationRequest) -> Unit = {},
     onSelectSpace: ((SpaceId) -> Unit)? = null,
     onDetailsTransitionRequested: () -> Unit = {},
     onDetailsReturnTransitionRequested: () -> Unit = {},
@@ -359,7 +358,6 @@ fun MainShellScene(
                             onDetailsBottomPanelStateChanged = onDetailsBottomPanelStateChanged,
                             onExploreSourceSelectionTopBarChanged = onExploreSourceSelectionTopBarChanged,
                             onContextualMenuActionsChanged = onContextualMenuActionsChanged,
-                            onOpenSearch = onOpenSearch,
                             onSelectSpace = onSelectSpace,
                             cinemaTab = cinemaTab,
                             onCinemaTabSelected = { cinemaTab = it },
@@ -399,7 +397,6 @@ private fun MainShellTopLevelEntryContent(
     onDetailsBottomPanelStateChanged: (Float, Dp) -> Unit,
     onExploreSourceSelectionTopBarChanged: (TopBarOverrideState?) -> Unit,
     onContextualMenuActionsChanged: (RouteScopedTopBarMenuActions) -> Unit,
-    onOpenSearch: (SearchNavigationRequest) -> Unit,
     onSelectSpace: ((SpaceId) -> Unit)?,
     cinemaTab: CinemaKind,
     onCinemaTabSelected: (CinemaKind) -> Unit,
@@ -416,7 +413,7 @@ private fun MainShellTopLevelEntryContent(
             val cinema = LocalBrowseSpaceId.current == BuiltInSpaces.Cinema
             org.skepsun.kototoro.search.ui.compose.SearchHomeRoute(
                 contentPadding = contentPadding,
-                onSearch = onOpenSearch,
+                onSearch = mainNavigator::openSearch,
                 router = appRouter,
                 initialFormat = if (cinema) {
                     if (cinemaTab == CinemaKind.MOVIE) org.skepsun.kototoro.search.discovery.DiscoveryFormat.MOVIES
@@ -736,7 +733,7 @@ private fun MainShellTopLevelEntryContent(
                             onManageLanguagePresets = appRouter::openSourcePresets,
                             onOpenGlobalTagBlacklist = appRouter::openGlobalTagBlacklist,
                             onSubmitSearch = { query, kind, sourceTypes, contentKinds, advancedQuery, pinnedOnly, hideEmpty ->
-                                onOpenSearch(
+                                mainNavigator.openSearch(
                                     SearchNavigationRequest(
                                         query = query,
                                         kind = kind,

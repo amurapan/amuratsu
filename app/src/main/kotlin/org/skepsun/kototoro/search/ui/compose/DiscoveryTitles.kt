@@ -79,6 +79,11 @@ internal fun DiscoveryTitleSheet(
         DiscoveryTitleSheet(match, router, { related = null }, onFind)
         return
     }
+    var editions by remember(item) { mutableStateOf(false) }
+    if (editions) {
+        AdaptationsDialog(item, androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(), router, onFind) { editions = false }
+        return
+    }
     val neighbours = remember(item) {
         discoveryPicks.asSequence().filter { it.format != item.format && !journal.hidden(it.libraryContent().id) }
             .map { it to it.genres.intersect(item.genres.toSet()) }.filter { it.second.isNotEmpty() }
@@ -93,6 +98,7 @@ internal fun DiscoveryTitleSheet(
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (item.credit.isNotBlank()) Text(item.credit, style = MaterialTheme.typography.bodyMedium)
             item.trackingId?.let { id ->
+                TextButton({ editions = true }) { Text(stringResource(R.string.discovery_adaptations)) }
                 OutlinedButton(onClick = {
                     onDismiss()
                     router.openTrackingSiteDetails(org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService.SHIKIMORI,

@@ -402,7 +402,7 @@ class FavouritesContainerViewModel @Inject constructor(
         launchLoadingJob(Dispatchers.Default) {
             val contents = resolveSelectedContents(entityIds)
             if (contents.isNotEmpty()) {
-                markAsReadUseCase(contents)
+                onActionDone.call(ReversibleAction(R.string.progress_marked_finished, markAsReadUseCase(contents)))
             }
         }
     }

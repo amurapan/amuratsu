@@ -57,6 +57,8 @@ internal fun SearchHomeRoute(
     viewModel: SearchHomeViewModel = hiltViewModel(),
 ) {
     var format by rememberSaveable(initialFormat) { mutableStateOf(initialFormat) }
+    var fanfiction by rememberSaveable { mutableStateOf(false) }
+    if (fanfiction) FanfictionDialog(viewModel, router) { fanfiction = false }
     var genre by rememberSaveable { mutableStateOf<String?>(null) }
     var query by rememberSaveable { mutableStateOf("") }
     var preview by remember { mutableStateOf<DiscoveryTitle?>(null) }
@@ -233,6 +235,7 @@ internal fun SearchHomeRoute(
                                 DiscoveryFormat.SERIES -> StarterSource.AMURATSU_STARTER_SERIES
                                 else -> null
                             }
+                            if (chosen == DiscoveryFormat.BOOKS) OutlinedButton(onClick = { fanfiction = true }) { Text(stringResource(R.string.fanfiction)) }
                             if (starter != null) OutlinedButton(onClick = { router.openList(starter, null, null) }) {
                                 Text(stringResource(R.string.discovery_offline))
                             } else if (chosen == DiscoveryFormat.ANIME || chosen == DiscoveryFormat.MANGA) {

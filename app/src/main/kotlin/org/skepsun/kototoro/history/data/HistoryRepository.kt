@@ -260,6 +260,50 @@ class HistoryRepository @Inject constructor(
         }
     }
 
+    internal suspend fun startNewPass(work: Content, rating: Float?): Boolean = db.withTransaction {
+        val stored = mangaRepository.resolveStoredContent(work)
+        val chapter = stored.chapters?.firstOrNull() ?: return@withTransaction false
+        val old = db.getHistoryDao().find(stored.id) ?: return@withTransaction false
+        if (old.percent <= 0 && old.chapterId == chapter.id && old.page == 0 && old.scroll == 0f) return@withTransaction false
+        val records = db.getReadingRecordDao()
+        val start = records.latestPassStart(stored.id) ?: old.createdAt
+        val now = maxOf(System.currentTimeMillis(), start + 1)
+        records.archivePass(org.skepsun.kototoro.readingrecord.data.ReadingPassEntity(
+            stored.id, start, old.updatedAt, old.percent >= 1f, now, old.chapterId, old.page, old.scroll, old.percent,
+            rating?.takeIf { it > 0f },
+        ))
+        addOrUpdate(stored, chapter.id, 0, 0, 0f, force = true, resetFurthest = true)
+        true
+    }
+
+    internal data class FinishedWork(val content: Content, val chapter: Long, val page: Int)
+
+    internal suspend fun markFinished(works: List<FinishedWork>): ReversibleHandle {
+        val dao = db.getHistoryDao()
+        val changes = db.withTransaction {
+            works.map { (work, chapter, page) ->
+                val stored = mangaRepository.resolveStoredContent(work)
+                val before = dao.findIncludingDeleted(stored.id)
+                addOrUpdate(stored, chapter, page, 0, 1f, force = true)
+                before to requireNotNull(dao.findIncludingDeleted(stored.id))
+            }
+        }
+        return ReversibleHandle {
+            db.withTransaction {
+                for ((before, finished) in changes.asReversed()) {
+                    // A reader or sync may have saved fresh progress after the snackbar appeared.
+                    if (dao.findIncludingDeleted(finished.mangaId) != finished) continue
+                    if (before == null) {
+                        dao.delete(finished.mangaId)
+                    } else {
+                        dao.upsertSync(before.copy(updatedAt = System.currentTimeMillis()))
+                        dao.setFurthestChapter(before.mangaId, before.furthestChapterId)
+                    }
+                }
+            }
+        }
+    }
+
     suspend fun getOne(manga: Content): ContentHistory? {
         val entity = db.getHistoryDao().find(manga.id)?.takeIf { it.deletedAt == 0L }
         val recovered = entity?.recoverIfNeeded(manga)

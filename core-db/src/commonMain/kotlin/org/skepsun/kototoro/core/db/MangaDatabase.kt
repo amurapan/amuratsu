@@ -77,7 +77,7 @@ import org.skepsun.kototoro.core.dictionary.DictionaryRuleDao
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryDao
 import org.skepsun.kototoro.core.dictionary.TranslationDictionaryEntity
 
-const val DATABASE_VERSION = 89
+const val DATABASE_VERSION = 90
 
 @Database(
     entities = [
@@ -88,6 +88,7 @@ const val DATABASE_VERSION = 89
         MangaSourceEntity::class, StatsEntity::class, LocalContentIndexEntity::class, EpubChapterMappingEntity::class,
         JsonSourceEntity::class, ExternalExtensionRepoEntity::class,
         TrackingSiteItemEntity::class, TrackingSiteLinkEntity::class, SourcePresetEntity::class,
+        org.skepsun.kototoro.readingrecord.data.ReadingPassEntity::class,
         ReadingRecordEntity::class, ReadingJumpPointEntity::class, RestoreCheckpointEntity::class,
         SpaceSessionEntity::class, SpaceNavigationEntryEntity::class, SpaceRoutePreferencesEntity::class,
         SpaceDefinitionEntity::class,

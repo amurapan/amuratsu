@@ -26,6 +26,7 @@ import org.skepsun.kototoro.search.domain.ContentSearchRepository
 internal class SearchHomeViewModel @Inject constructor(
     val savedSearches: org.skepsun.kototoro.search.discovery.SavedDiscoverySearches,
     private val catalog: DiscoveryCatalog,
+    private val observedTracks: org.skepsun.kototoro.search.discovery.ObservedTracks,
     private val tracking: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService,
     private val favourites: org.skepsun.kototoro.favourites.domain.FavouritesRepository,
     private val queries: ContentSearchRepository,
@@ -42,9 +43,13 @@ internal class SearchHomeViewModel @Inject constructor(
 
     suspend fun search(format: DiscoveryFormat, query: String): List<DiscoveryTitle> {
         val key = format to query
-        searchPages.get(key)?.let { return it }
-        return catalog.list(format, query).also { searchPages.put(key, it) }
+        val results = searchPages.get(key) ?: catalog.list(format, query).also { searchPages.put(key, it) }
+        return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { results.map(observedTracks::withLanguages) }
     }
+
+    suspend fun related(work: DiscoveryTitle) = catalog.related(work)
+
+    suspend fun fanfiction(filter: org.skepsun.kototoro.search.discovery.FanfictionFilter) = catalog.fanfiction(filter)
 
     suspend fun people(query: String, type: org.skepsun.kototoro.tracking.discovery.domain.EntityType) =
         kotlinx.coroutines.withTimeout(12_000L) {

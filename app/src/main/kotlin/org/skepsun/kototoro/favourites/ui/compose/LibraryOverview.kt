@@ -34,8 +34,13 @@ internal fun LibraryOverview(
     val shelves = settings.categories.filterNot { it.id == FavouriteCategory.NO_ID }
     var choice by rememberSaveable { mutableLongStateOf(FavouriteCategory.NO_ID) }
     val current = shelves.find { it.id == choice }?.id ?: FavouriteCategory.NO_ID
+    var searching by rememberSaveable { mutableStateOf(false) }
+    var query by rememberSaveable { mutableStateOf("") }
+    androidx.activity.compose.BackHandler(searching) { searching = false; query = "" }
     val shelfRows = library.visibleIdsByCategory[current].orEmpty()
     val context = androidx.compose.ui.platform.LocalContext.current
+    val coverFiles by remember(context) { org.skepsun.kototoro.favourites.data.FavouriteCategoryCoverStore(context)
+        .observeCoverFiles() }.collectAsStateWithLifecycle(emptyMap())
     val journal = remember(context) { LibraryJournal(context) }
     var revision by remember { mutableIntStateOf(0) }
     LaunchedEffect(journal) { journal.changes().collect { revision++ } }
@@ -43,9 +48,11 @@ internal fun LibraryOverview(
     var mode by rememberSaveable { mutableStateOf("") }
     var rule by rememberSaveable { mutableIntStateOf(0) }
     var noteId by rememberSaveable { mutableStateOf<Long?>(null) }
-    val rows = remember(shelfRows, library.rowsByEntityId, rule) {
+    val rows = remember(shelfRows, library.rowsByEntityId, rule, query) {
         shelfRows.filter { id ->
             val row = library.rowsByEntityId.getValue(id)
+            if (query.isNotBlank() && listOfNotNull(row.resolvedTitle, row.title, row.altTitle, row.author)
+                .none { it.contains(query.trim(), ignoreCase = true) }) return@filter false
             when (rule) {
                 1 -> row.newChapters > 0
                 2 -> row.isDownloaded
@@ -74,6 +81,10 @@ internal fun LibraryOverview(
         ReadingNoteDialog(id, library.rowsByEntityId[id]?.resolvedTitle.orEmpty(), journal) { noteId = null }
     }
     if (mode == "queue") QueueDialog(journal, library.rowsByEntityId, { resolve(it, open) }) { mode = "" }
+    val loader = remember(context) { dagger.hilt.android.EntryPointAccessors.fromApplication(
+        context.applicationContext, org.skepsun.kototoro.core.BaseApp.BaseAppEntryPoint::class.java,
+    ).imageLoader() }
+    if (mode == "postcard") MonthPostcardDialog(rows.mapNotNull(library.rowsByEntityId::get), loader) { mode = "" }
     if (mode == "calendar") LibraryCalendarDialog(model, rows.mapNotNull(library.rowsByEntityId::get), { resolve(it, open) }) { mode = "" }
     if (mode == "pair") PairPickDialog(rows.mapNotNull(library.rowsByEntityId::get), { resolve(it, open) }) { mode = "" }
     val ruleLabels = listOf(R.string.discovery_all, R.string.library_fresh, R.string.library_on_device, R.string.library_almost_done)
@@ -87,6 +98,9 @@ internal fun LibraryOverview(
                 verticalAlignment = Alignment.CenterVertically) {
                 Text(stringResource(R.string.library_shelves), style = MaterialTheme.typography.titleLarge)
                 Spacer(Modifier.weight(1f))
+                IconButton({ searching = !searching; if (!searching) query = "" }) {
+                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_search), stringResource(R.string.search))
+                }
                 IconButton(onClick = router::showImportDialog) {
                     Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_add), stringResource(R.string.import_file))
                 }
@@ -99,7 +113,7 @@ internal fun LibraryOverview(
                         DropdownMenu(options, onDismissRequest = { options = false }) {
                             listOf<Pair<Int, () -> Unit>>(R.string.library_smart_rules to { mode = "rules" }, R.string.library_queue to { mode = "queue" },
                                 R.string.library_pair to { mode = "pair" }, R.string.library_calendar to { mode = "calendar" }, R.string.library_edit_shelves to router::openFavoriteCategories,
-                                R.string.library_full_view to { router.openFavorites() }, R.string.shelf_export to save,
+                                R.string.month_card to { mode = "postcard" }, R.string.library_full_view to { router.openFavorites() }, R.string.shelf_export to save,
                                 R.string.shelf_import to load).forEach { (label, action) ->
                                 DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { options = false; action() })
                             }
@@ -107,6 +121,8 @@ internal fun LibraryOverview(
                     }
                 }
             }
+            if (searching) OutlinedTextField(query, { query = it }, Modifier.fillMaxWidth(),
+                label = { Text(stringResource(R.string.search)) }, singleLine = true)
             LazyRow(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                 item {
                     FilterChip(current == FavouriteCategory.NO_ID, { choice = FavouriteCategory.NO_ID },
@@ -114,7 +130,22 @@ internal fun LibraryOverview(
                 }
                 items(shelves, key = { it.id }) { shelf ->
                     FilterChip(current == shelf.id, { choice = shelf.id },
-                        { Text(shelf.title.orEmpty() + " · " + (library.categoryCounts[shelf.id] ?: 0)) })
+                        { Text(shelf.title.orEmpty() + " · " + (library.categoryCounts[shelf.id] ?: 0)) },
+                        leadingIcon = {
+                            val custom = coverFiles[shelf.id]
+                            if (custom != null) AsyncImage(custom, null, Modifier.size(28.dp), contentScale = ContentScale.Crop)
+                            else {
+                                val covers = remember(shelf.id, library.rowsByEntityId, library.visibleIdsByCategory) {
+                                    library.visibleIdsByCategory[shelf.id].orEmpty().asSequence().mapNotNull { library.rowsByEntityId[it]?.resolvedCoverUrl }.take(4).toList()
+                                }
+                                if (covers.size == 1) AsyncImage(covers[0], null, Modifier.size(28.dp), contentScale = ContentScale.Crop)
+                                else if (covers.isNotEmpty()) Column {
+                                    covers.chunked(2).forEach { pair -> Row { pair.forEach { cover ->
+                                        AsyncImage(cover, null, Modifier.size(14.dp), contentScale = ContentScale.Crop)
+                                    } } }
+                                }
+                            }
+                        })
                 }
             }
             if (rule != 0) InputChip(selected = true, onClick = { rule = 0 }, label = { Text(stringResource(ruleLabels[rule])) })

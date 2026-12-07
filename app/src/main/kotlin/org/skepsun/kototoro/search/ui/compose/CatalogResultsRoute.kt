@@ -60,6 +60,17 @@ internal fun CatalogResultsRoute(
                 .distinctBy { it.format to (it.url ?: it.name) }.sortedBy { it.searchRank(key) }
         }
     }
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val prefs = remember(context) { context.getSharedPreferences("amuratsu_discovery", android.content.Context.MODE_PRIVATE) }
+    var speed by remember { mutableStateOf(prefs.getInt("wordsPerMinute", 0).takeIf { it > 0 }) }
+    var limits by remember(query) { mutableStateOf(CatalogLimits()) }
+    var refining by remember { mutableStateOf(false) }
+    val filtered = remember(rows, speed, limits) { rows.filter { limits.accepts(it, speed) } }
+    if (refining) CatalogRefinements(rows, limits, speed, { new, readingSpeed ->
+        limits = new
+        speed = readingSpeed
+        prefs.edit().putInt("wordsPerMinute", readingSpeed ?: 0).apply()
+    }) { refining = false }
     val shelves by remember(rows) { viewModel.shelves(rows) }.collectAsStateWithLifecycle(emptyMap())
     val keyboard = LocalSoftwareKeyboardController.current
     fun submit(text: String, format: DiscoveryFormat?, catalog: Boolean) {
@@ -113,15 +124,19 @@ internal fun CatalogResultsRoute(
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem({ Text(stringResource(R.string.discovery_source_search)) },
                                         { menu = false; submit(query, selected, false) })
+                                    if (limits != CatalogLimits() || rows.any { it.minutes != null || it.words != null || it.textLanguages.isNotEmpty() ||
+                                            it.audioLanguages.isNotEmpty() || it.subtitleLanguages.isNotEmpty() }) {
+                                        DropdownMenuItem({ Text(stringResource(R.string.catalog_limits)) }, { menu = false; refining = true })
+                                    }
                                     DropdownMenuItem({ Text(stringResource(R.string.discovery_people)) }, { menu = false; people = true })
                                 }
                             }
                         }
                     }
-                    items(rows, key = { it.format.name + "/" + (it.url ?: it.name) }) { item ->
+                    items(filtered, key = { it.format.name + "/" + (it.url ?: it.name) }) { item ->
                         DiscoveryTitleRow(item, shelves[item].orEmpty(), { router.showFavoriteDialog(item.libraryContent()) }) { preview = item }
                     }
-                    if (!loading && rows.isEmpty()) item { Text(stringResource(R.string.discovery_no_matches)) }
+                    if (!loading && filtered.isEmpty()) item { Text(stringResource(R.string.discovery_no_matches)) }
                     if (!loading && requested.any { pages[it]?.isFailure == true }) item {
                         TextButton(onClick = { attempt++ }) { Text(stringResource(R.string.retry)) }
                     }

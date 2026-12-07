@@ -17,6 +17,39 @@ import java.io.IOException
 class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<OkHttpClient>) {
     private val http by lazy { client.get().newBuilder().callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build() }
 
+    internal suspend fun related(work: DiscoveryTitle): List<RelatedEdition> = withContext(Dispatchers.IO) {
+        val id = work.trackingId ?: return@withContext emptyList()
+        val kind = if (work.format == DiscoveryFormat.ANIME) "animes" else "mangas"
+        val request = Request.Builder().url("https://shikimori.io/api/$kind/$id/related")
+            .header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
+        val array = http.newCall(request).await().use { if (!it.isSuccessful) throw IOException("HTTP ${it.code}"); JSONArray(it.body.string()) }
+        buildList {
+            for (i in 0 until array.length()) {
+                val rel = array.getJSONObject(i)
+                val entry = rel.optJSONObject("anime") ?: rel.optJSONObject("manga") ?: continue
+                val format = when {
+                    rel.optJSONObject("anime") != null -> DiscoveryFormat.ANIME
+                    entry.text("kind") in setOf("novel", "light_novel") -> DiscoveryFormat.NOVELS
+                    else -> DiscoveryFormat.MANGA
+                }
+                val path = entry.text("url").takeIf { it.startsWith("/") } ?: continue
+                val date = entry.text("aired_on")
+                val title = DiscoveryTitle(format, entry.text("name"), entry.text("russian"), date.take(4),
+                    cover = entry.optJSONObject("image")?.text("preview")?.takeIf { it.startsWith("/") }?.let { "https://shikimori.io$it" },
+                    url = "https://shikimori.io$path", trackingId = entry.optLong("id").takeIf { it > 0 && format != DiscoveryFormat.NOVELS })
+                add(RelatedEdition(title, rel.text("relation"), date))
+            }
+        }.distinctBy { it.title.url }
+    }
+
+    internal suspend fun fanfiction(filter: FanfictionFilter) = withContext(Dispatchers.IO) {
+        val request = Request.Builder().url(filter.url()).header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
+        http.newCall(request).await().use {
+            if (!it.isSuccessful) throw IOException("HTTP ${it.code}")
+            parseFanfictionPage(it.body.string())
+        }
+    }
+
     internal suspend fun list(format: DiscoveryFormat, query: String = ""): List<DiscoveryTitle> = withContext(Dispatchers.IO) {
         val search = query.isNotBlank()
         val cyrillic = query.any { it in 'А'..'я' || it == 'ё' || it == 'Ё' }
@@ -78,6 +111,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                     DiscoveryFormat.BOOKS -> DiscoveryTitle(format, item.text("title"),
                         credit = item.optJSONArray("authors")?.optJSONObject(0)?.text("name").orEmpty(),
                         cover = item.optJSONObject("formats")?.text("image/jpeg"),
+                        textLanguages = item.optJSONArray("languages")?.let { langs -> List(langs.length()) { langs.optString(it) } }.orEmpty(),
                         url = "https://www.gutenberg.org/ebooks/${item.getInt("id")}",
                     )
                     DiscoveryFormat.MOVIES -> if (search) DiscoveryTitle(format, item.text("title"),
@@ -86,7 +120,8 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                         cover = item.optJSONArray("im:image")?.optJSONObject(2)?.text("label"), url = item.label("id"))
                     DiscoveryFormat.SERIES -> (item.optJSONObject("show") ?: item).let { show ->
                         DiscoveryTitle(format, show.text("name"), credit = show.text("premiered").take(4),
-                            cover = show.optJSONObject("image")?.text("medium"), url = show.text("url"))
+                            cover = show.optJSONObject("image")?.text("medium"), url = show.text("url"),
+                            minutes = show.optInt("averageRuntime", show.optInt("runtime")).takeIf { it > 0 })
                     }
                 }
                 if (title.name.isNotBlank()) add(title)

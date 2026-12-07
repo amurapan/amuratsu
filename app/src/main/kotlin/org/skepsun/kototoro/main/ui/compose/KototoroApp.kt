@@ -936,6 +936,7 @@ fun KototoroApp(
     val supportsDisplayModeMenu = chromeTopLevelKey.supportsDisplayModeMenu()
     val supportsGridSizeSlider = chromeTopLevelKey.supportsGridSizeSlider()
     val isFavoritesRoute = chromeTopLevelKey == FavoritesNavKey
+    val ownsPageHeader = isHomeRoute || (isFavoritesRoute && !presentationConfig.isTv)
     val fallbackFavoritesSortOrders = if (isFavoritesRoute) ListSortOrder.FAVORITES.sortedByOrdinal() else emptyList()
     val sortOrders = layeredTopBarOverrideState?.sortOrders?.takeIf { it.isNotEmpty() } ?: fallbackFavoritesSortOrders
     val selectedSortOrder = layeredTopBarOverrideState?.selectedSortOrder ?: if (isFavoritesRoute) {
@@ -967,7 +968,7 @@ fun KototoroApp(
     val maxCollapsePx = (reservedTopBarHeightPx - statusBarHeightPx).coerceAtLeast(0)
     val contentTopInsetPx = when {
         !shouldReserveChromeInsets -> 0
-        isHomeRoute -> statusBarHeightPx // Home owns its Material header and search field.
+        ownsPageHeader -> statusBarHeightPx
         else -> (reservedTopBarHeightPx + effectiveTopBarOffset).toInt()
             .coerceIn(maxCollapsePx, reservedTopBarHeightPx)
     }
@@ -1001,6 +1002,7 @@ fun KototoroApp(
         with(density) {
             MainPageInsets(
                 homeTop = statusBarHeightPx.toDp(),
+                libraryOwnsHeader = !presentationConfig.isTv,
                 top = reservedTopBarHeightPx.toDp(),
                 bottom = restBottomInsetPx.toDp(),
                 scrolledPage = currentTopLevelKey.takeIf {
@@ -1153,7 +1155,7 @@ fun KototoroApp(
             }
             val mainShellChrome: @Composable BoxScope.() -> Unit = {
                 if (shouldShowChrome || isChromeVisible || chromeAlpha > 0f) {
-                    if (!isImmersiveRoute && !isHomeRoute) {
+                    if (!isImmersiveRoute && !ownsPageHeader) {
                         val glassPrefs = LocalGlassPrefs.current
                         val isTopImmersiveEdge = glassPrefs?.isTopImmersiveEdgeEnabled ?: true
                         val isBottomImmersiveEdge = glassPrefs?.isBottomImmersiveEdgeEnabled ?: false
@@ -1254,7 +1256,7 @@ fun KototoroApp(
                         }
                     }
 
-                    if (shouldShowChrome && !isImmersiveRoute && !isHomeRoute) {
+                    if (shouldShowChrome && !isImmersiveRoute && !ownsPageHeader) {
                         TopChromeGlow(
                             route = chromeTopLevelKey,
                             height = topImmersiveHeight + 136.dp,
@@ -1265,7 +1267,7 @@ fun KototoroApp(
                         )
                     }
 
-                    if (!isHomeRoute) MainTopChrome(
+                    if (!ownsPageHeader) MainTopChrome(
                         effectiveTopBarOverrideState = effectiveTopBarOverrideState,
                         isLandscapeNavigation = isLandscapeNavigation,
                         isLayeredSurface = isLayeredSurface,
@@ -1594,17 +1596,6 @@ fun KototoroApp(
                                                 routeContextualMenuActions[state.ownerRoute] = state.actions
                                             }
                                         },
-                                        onOpenSearch = { request ->
-                                            onSearchWithOptions(
-                                                request.query,
-                                                request.kind,
-                                                request.sourceTypes,
-                                                request.contentKinds,
-                                                request.advancedQuery,
-                                                request.pinnedOnly,
-                                                request.hideEmpty,
-                                            )
-                                        },
                                         mainShellChrome = {
                                             if (renderedSpaceId == navigationSpaceId) {
                                                 MainShellChromeLayer(currentShellChrome)
@@ -1640,7 +1631,8 @@ fun KototoroApp(
                     // handle outranks it with zIndex 20), so it would cover and steal taps from the
                     // search button; there is nothing to switch spaces for while typing anyway.
                     visible = spaceUiState.switcherEnabled &&
-                        !(shouldShowChrome && (isHomeRoute || chromeTopLevelKey == SearchHomeNavKey)) &&
+                        !((currentNavTopEntry as? SearchNavKey)?.catalogFirst == true) &&
+                        !(shouldShowChrome && (ownsPageHeader || chromeTopLevelKey == SearchHomeNavKey)) &&
                         !(isTabletVerticalBar && shouldShowChrome) &&
                         !isSearchOverlayMounted &&
                         (!isSidekickOnRight || !isScrollbarActive.value) &&

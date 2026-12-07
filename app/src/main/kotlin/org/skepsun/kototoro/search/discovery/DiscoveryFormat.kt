@@ -21,6 +21,11 @@ internal data class DiscoveryTitle(
     val url: String? = null,
     val genres: List<String> = emptyList(),
     val trackingId: Long? = null,
+    val minutes: Int? = null,
+    val words: Int? = null,
+    val textLanguages: List<String> = emptyList(),
+    val audioLanguages: List<String> = emptyList(),
+    val subtitleLanguages: List<String> = emptyList(),
 ) {
     fun title(russian: Boolean) = if (russian) alternate.ifBlank { name } else name
 

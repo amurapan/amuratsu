@@ -23,6 +23,10 @@ import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.rememberModalBottomSheetState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
+import kotlinx.coroutines.launch
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
@@ -64,11 +68,35 @@ internal fun ReadingRecordSheet(
     manga: Content,
     statsViewModel: ContentStatsViewModel?,
     snapshot: ReadingRecordSnapshot,
+    readChapterIds: Set<Long>,
+    passes: List<org.skepsun.kototoro.readingrecord.data.ReadingPassEntity>,
+    onNewPass: suspend () -> Boolean,
     chapterTitle: (Long) -> String,
     progressPercent: Float,
     onDismissRequest: () -> Unit,
     onJumpPointClick: (ReadingJumpPointEntity) -> Unit,
 ) {
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    var confirming by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var saving by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    var passError by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (confirming) androidx.compose.material3.AlertDialog(onDismissRequest = { if (!saving) confirming = false },
+        title = { Text(stringResource(R.string.pass_new)) }, text = { Text(stringResource(if (passError) R.string.pass_unavailable else R.string.pass_prompt)) },
+        confirmButton = { androidx.compose.material3.TextButton({
+            saving = true
+            scope.launch {
+                val result = runCatchingCancellable { onNewPass() }.getOrDefault(false)
+                passError = !result
+                if (result) confirming = false
+                saving = false
+            }
+        }, enabled = !saving) { Text(stringResource(R.string.pass_start)) } },
+        dismissButton = { androidx.compose.material3.TextButton({ confirming = false }) { Text(stringResource(R.string.cancel)) } })
+    var club by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+    if (club) {
+        ReadingClubDialog(manga, readChapterIds, chapterTitle) { club = false }
+        return
+    }
     val sessions = snapshot.sessions
     val expressive = LocalMaterialExpressiveComponentsEnabled.current
     val sheetColors = rememberGlassSurfaceColors(
@@ -142,6 +170,20 @@ internal fun ReadingRecordSheet(
                         lastReadAt = lastReadAt,
                         progress = progress,
                     )
+                }
+                item { androidx.compose.material3.TextButton({ club = true }) { Text(stringResource(R.string.reading_club)) } }
+                if (progress > 0 || passes.isNotEmpty()) item {
+                    androidx.compose.material3.TextButton({ passError = false; confirming = true }, enabled = progress > 0) {
+                        Text(stringResource(R.string.pass_new))
+                    }
+                    val dates = java.text.DateFormat.getDateInstance(java.text.DateFormat.MEDIUM)
+                    passes.forEachIndexed { index, pass ->
+                        val end = dates.format(java.util.Date(pass.lastActivity))
+                        val range = dates.format(java.util.Date(pass.started)) + " – " + end
+                        val amount = if (pass.finished) "100%" else "${(pass.progress * 100).toInt()}%"
+                        Text(listOfNotNull("#${passes.size - index}", range, amount, pass.rating?.let { "★ ${(it * 10).toInt()}/10" })
+                            .joinToString(" · "), style = MaterialTheme.typography.bodyMedium)
+                    }
                 }
                 if (statsViewModel != null) {
                     item {

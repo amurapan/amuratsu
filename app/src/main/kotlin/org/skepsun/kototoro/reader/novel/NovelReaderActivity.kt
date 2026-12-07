@@ -1031,6 +1031,7 @@ class NovelReaderActivity :
                                 // chrome) so the panel covers the screen and its glass shows the page.
                                 ComposeNovelReaderOptionsSheet(
                                     settings = novelSettings,
+                                    pageText = state.currentPageText.ifBlank { state.content.substring(state.currentPageStart.coerceIn(0, state.content.length)).take(640) },
                                     onDismiss = callbacks.onDismissSettings,
                                     onSettingsChanged = callbacks.onSettingsChanged,
                                     onToggleTranslation = callbacks.onToggleTranslation,

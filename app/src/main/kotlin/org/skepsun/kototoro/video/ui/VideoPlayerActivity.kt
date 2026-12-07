@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.video.ui
 
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import android.os.Bundle
 import android.view.View
 import android.view.KeyEvent
@@ -285,9 +286,49 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     // Screen lock state
     private var isScreenLocked: Boolean = false
     // Intro/outro skip state (loaded per manga)
+    @javax.inject.Inject lateinit var observedTracks: org.skepsun.kototoro.search.discovery.ObservedTracks
     private val cinemaPrefs by lazy { getSharedPreferences("playback_choices", MODE_PRIVATE) }
     private var previewRestore: (() -> Unit)? = null
     private val stopPreview = Runnable { endAudioPreview() }
+    private var syncKey: String? = null
+    private var syncLines = emptyList<Dialogue>()
+    private var syncOffset = 0L
+    private var syncJob: kotlinx.coroutines.Job? = null
+    private var syncChooser by mutableStateOf(false)
+    private var syncPosition = 0L
+
+    private fun loadSubtitleTiming(show: Boolean) {
+        if (!::subtitleSessionController.isInitialized) return
+        val state = subtitleSessionController.state.value
+        val track = state.tracks.find { it.id == state.selectedTrackId && it.uri != null }
+        val key = track?.let { "suboffset:${currentMangaContent()?.id}:${readerState?.chapterId}:${it.id}" }
+        if (key != syncKey) {
+            syncJob?.cancel()
+            syncLines = emptyList()
+            syncChooser = false
+            syncKey = key
+            syncOffset = key?.let { cinemaPrefs.getLong(it, 0L) } ?: 0L
+        }
+        if (key == null || track == null) {
+            if (show) showPlayerMessage(R.string.sync_external_only)
+            return
+        }
+        if (syncLines.isNotEmpty()) {
+            if (show) { syncPosition = (videoPlayer?.positionMs ?: 0L) - syncOffset; syncChooser = true }
+            return
+        }
+        if (!show && syncOffset == 0L || syncJob?.isActive == true) return
+        syncJob = lifecycleScope.launch {
+            val lines = kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+                runCatchingCancellable { loadDialogue(this@VideoPlayerActivity, contentHttpClient, track) }.getOrNull()
+            }
+            if (syncKey == key && lines != null) {
+                syncLines = lines
+                if (show) { syncPosition = (videoPlayer?.positionMs ?: 0L) - syncOffset; syncChooser = true }
+            } else if (show) showPlayerMessage(R.string.sync_external_only)
+        }
+    }
+
     private var lastCueTrack: String? = null
     private var lastCueRequest: String? = null
     private val recentCues = java.util.TreeMap<Long, String>()
@@ -552,6 +593,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
 
         override fun onPositionChanged(positionMs: Long) {
+            if (syncLines.isNotEmpty() && syncOffset != 0L) {
+                val text = syncLines.at(positionMs - syncOffset)?.text
+                if (subtitleOverlayState.text != text) runOnUiThread { subtitleOverlayState = subtitleOverlayState.copy(text = text) }
+            }
             // Auto-skip outro: when position reaches outro start, seek to end
             if (outroStartMs > 0 && !hasTriggeredOutro && positionMs >= outroStartMs) {
                 hasTriggeredOutro = true
@@ -871,6 +916,16 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                             },
                         )
                     }
+                    if (syncChooser) DialogueSyncDialog(syncLines, syncPosition, { line ->
+                        val offset = (videoPlayer?.positionMs ?: 0L) - line.start
+                        syncKey?.let { cinemaPrefs.edit().putLong(it, offset).apply() }
+                        syncOffset = offset
+                        syncChooser = false
+                    }, {
+                        syncKey?.let { cinemaPrefs.edit().remove(it).apply() }
+                        syncOffset = 0L
+                        syncChooser = false
+                    }, { syncChooser = false })
                     if (subtitleSettingsDialogVisible) {
                         VideoSubtitleSettingsDialog(
                             state = buildSubtitleSettingsDialogState(),
@@ -3051,6 +3106,10 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     onClick = ::takeScreenshot,
                 ),
                 VideoActionDialogItem(
+                    title = getString(R.string.sync_dialogue), subtitle = getString(R.string.sync_external_only),
+                    iconRes = R.drawable.ic_audiotrack, onClick = { loadSubtitleTiming(true) },
+                ),
+                VideoActionDialogItem(
                     title = getString(R.string.replay_dialogue),
                     iconRes = R.drawable.ic_play,
                     onClick = {
@@ -3348,6 +3407,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
         subtitleSessionController.updateEmbeddedTracks(embedded)
         subtitleSessionController.updateSelection(tracks.firstOrNull { it.isSelected }?.id)
+        loadSubtitleTiming(false)
         subtitleCatalogVersion++
     }
 
@@ -3453,7 +3513,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                 if (recentCues.size > 120) recentCues.pollFirstEntry()
             }
             applySubtitleOverlayStyle()
-            subtitleOverlayState = subtitleOverlayState.copy(text = text?.takeIf(String::isNotBlank))
+            if (syncLines.isEmpty() || syncOffset == 0L) subtitleOverlayState = subtitleOverlayState.copy(text = text?.takeIf(String::isNotBlank))
         }
     }
 
@@ -3497,7 +3557,12 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         }
 
         val audioTracks = player.getAudioTracks()
-        if (audioTracks.size > 1) {
+        val work = currentMangaContent()
+        val episode = readerState?.chapterId
+        if (work != null && episode != null && !readingRecordRepository.shouldSkip(work)) {
+            lifecycleScope.launch(Dispatchers.IO) { observedTracks.record(work.id, episode, audioTracks, subTracks) }
+        }
+        if (audioTracks.size > 1 && previewRestore == null) {
             val manualAudio = userManualAudioSelection
             val manualMatch = manualAudio?.let { selected ->
                 val matches = audioTracks.filter { it.title == selected.title && it.language == selected.language }
