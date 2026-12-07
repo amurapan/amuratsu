@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.main.ui
 
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import android.content.Intent
 import android.os.Build
 import android.os.Bundle
@@ -511,7 +512,7 @@ class MainActivity : BaseComposeActivity(), SystemInstallLauncherHost {
             } else lifecycleScope.launch {
                 val content = withContext(Dispatchers.IO) {
                     kotlinx.coroutines.withTimeoutOrNull(6_000L) {
-                        org.skepsun.kototoro.parsers.util.runCatchingCancellable { sharedLinkResolver.resolve(uri) }.getOrNull()
+                        runCatchingCancellable { sharedLinkResolver.resolve(uri) }.getOrNull()
                     }
                 }
                 if (content != null) router.openResolvedDetails(content) else {
