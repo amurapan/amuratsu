@@ -144,8 +144,7 @@ internal fun HomeRoute(
             onDismiss = { showSearch = false },
             onSearch = mainNavigator::openSearch,
             onManageSources = { appRouter.openSourceRepositoryCatalog(cinema = isCinema) },
-            onOpenCatalog = appRouter::openPopularCatalog,
-            onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
+            router = appRouter,
         )
     }
 }

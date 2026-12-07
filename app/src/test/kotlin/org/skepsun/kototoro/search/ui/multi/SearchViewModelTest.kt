@@ -325,6 +325,8 @@ class SearchViewModelTest {
         sourcePresetsRepository = presets,
         historyRepository = history,
         favouritesRepository = favourites,
+        discoveryCatalog = mockk(),
+        popularCatalogRepository = mockk(),
     ).also { store.put("search", it) }
 
     private suspend fun SearchViewModel.awaitIdle() = withTimeout(10_000) {

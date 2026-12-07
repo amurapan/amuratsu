@@ -187,6 +187,7 @@ private fun prepareSearchItems(items: List<ListModel>): SearchPreparedItems {
 fun SearchResultsRoute(
     viewModel: SearchViewModel,
     onBackClick: () -> Unit,
+    catalogRouter: org.skepsun.kototoro.core.nav.AppRouter,
     onOpenCatalogTitle: (org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItem) -> Unit,
     onOpenContent: (Content, String?) -> Unit,
     onPickContent: (Content) -> Unit,
@@ -210,6 +211,14 @@ fun SearchResultsRoute(
 ) {
     val listModels by viewModel.list.collectAsStateWithLifecycle()
     val catalogMatches = if (isPickMode) emptyMap() else viewModel.catalogMatches.collectAsStateWithLifecycle().value
+    val otherCatalogs = if (isPickMode) emptyMap() else viewModel.otherCatalogs.collectAsStateWithLifecycle().value
+    var catalogPreview by remember { mutableStateOf<org.skepsun.kototoro.search.discovery.DiscoveryTitle?>(null) }
+    catalogPreview?.let { title ->
+        DiscoveryTitleSheet(title, catalogRouter, { catalogPreview = null }, { text, format ->
+            catalogPreview = null
+            onSubmitSearch(text, SearchKind.SIMPLE, ALL_SOURCE_TYPES, setOf(format.scope), null, false, true)
+        })
+    }
     val titleGroups by viewModel.titleGroups.collectAsStateWithLifecycle()
     val searchState by viewModel.searchState.collectAsStateWithLifecycle()
     val filters by viewModel.filters.collectAsStateWithLifecycle()
@@ -325,7 +334,7 @@ fun SearchResultsRoute(
             }
         }
     }
-    val supplementaryItems = if (catalogMatches.isEmpty()) preparedItems.supplementaryItems
+    val supplementaryItems = if (catalogMatches.isEmpty() && otherCatalogs.isEmpty()) preparedItems.supplementaryItems
         else preparedItems.supplementaryItems.filterNot { it is EmptyState }
     val resultsListState = rememberLazyListState()
     val showsProgress = searchState.isSearching || sections.isNotEmpty() || searchState.totalSources > 0 ||
@@ -478,6 +487,20 @@ fun SearchResultsRoute(
                 item(key = "catalog:${catalog.name}", contentType = "catalog_shelf") {
                     Box(Modifier.padding(horizontal = 16.dp)) {
                         CatalogSearchShelf(catalog, items, onOpenCatalogTitle)
+                    }
+                }
+            }
+            otherCatalogs.forEach { (format, titles) ->
+                item(key = "discovery/${format.name}") {
+                    Column(Modifier.fillMaxWidth().padding(horizontal = 16.dp)) {
+                        org.skepsun.kototoro.core.ui.search.DiscoveryHeading(stringResource(format.label) + " · " + format.provider)
+                        androidx.compose.foundation.lazy.LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            items(titles.size) { index ->
+                                Box(Modifier.width(248.dp)) {
+                                    DiscoveryTitleRow(titles[index]) { catalogPreview = titles[index] }
+                                }
+                            }
+                        }
                     }
                 }
             }

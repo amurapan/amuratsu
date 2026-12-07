@@ -33,8 +33,7 @@ internal fun QuickSearchDialog(
     onDismiss: () -> Unit,
     onSearch: (SearchNavigationRequest) -> Unit,
     onManageSources: () -> Unit,
-    onOpenCatalog: (PopularCatalog) -> Unit,
-    onOpenCatalogTitle: (TrackingSiteItem) -> Unit,
+    router: org.skepsun.kototoro.core.nav.AppRouter,
 ) {
     Dialog(
         onDismissRequest = onDismiss,
@@ -76,14 +75,7 @@ internal fun QuickSearchDialog(
                     onDismiss()
                     onSearch(request)
                 },
-                onOpenCatalog = { catalog ->
-                    onDismiss()
-                    onOpenCatalog(catalog)
-                },
-                onOpenCatalogTitle = { item ->
-                    onDismiss()
-                    onOpenCatalogTitle(item)
-                },
+                router = router,
                 focusOnOpen = true,
             )
         }

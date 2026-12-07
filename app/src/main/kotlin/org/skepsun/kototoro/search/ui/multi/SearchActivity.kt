@@ -47,6 +47,7 @@ class SearchActivity : BaseComposeActivity() {
                     viewModel = viewModel,
                     onBackClick = ::finishAfterTransition,
                     onOpenCatalogTitle = router::openPopularCatalogTitle,
+                        catalogRouter = router,
                     onOpenContent = { content, _ ->
                         router.openResolvedDetails(content)
                     },

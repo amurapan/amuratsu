@@ -271,6 +271,9 @@ class FavouritesContainerViewModel @Inject constructor(
      * sources leaves its anime categories empty, so the "categories to show" picker knows
      * which rows are worth putting first.
      */
+    val hasEmptyCollection = libraryState.map { it.isInitialized && it.allEntityIds.isEmpty() }
+        .distinctUntilChanged().stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), false)
+
     private val favouriteCounts: StateFlow<Map<Long, Int>> = libraryState
         .map { it.categoryCounts }
         .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), emptyMap())

@@ -20,6 +20,7 @@ internal fun SearchMediaChips(
             stringResource(
                 when (kind) {
                     SearchContentKind.MANGA -> R.string.content_type_manga
+                    SearchContentKind.LIGHT_NOVEL -> R.string.discovery_novels
                     SearchContentKind.NOVEL -> R.string.media_books
                     SearchContentKind.VIDEO -> R.string.content_type_video
                     SearchContentKind.MOVIE -> R.string.cinema_movies

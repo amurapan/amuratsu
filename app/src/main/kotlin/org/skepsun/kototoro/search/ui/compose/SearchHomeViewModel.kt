@@ -5,32 +5,40 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
 import javax.inject.Inject
 import kotlinx.coroutines.ExperimentalCoroutinesApi
-import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
-import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.flatMapLatest
-import kotlinx.coroutines.flow.onStart
+import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.stateIn
-import kotlinx.coroutines.flow.update
-import org.skepsun.kototoro.home.data.PopularCatalog
-import org.skepsun.kototoro.home.data.PopularCatalogPreview
-import org.skepsun.kototoro.home.data.PopularCatalogRepository
+import kotlinx.coroutines.launch
+import org.skepsun.kototoro.core.prefs.AppSettings
+import org.skepsun.kototoro.core.prefs.observeAsFlow
+import org.skepsun.kototoro.search.discovery.DiscoveryFormat
+import org.skepsun.kototoro.search.discovery.DiscoveryTitle
+import org.skepsun.kototoro.search.discovery.DiscoveryCatalog
+import org.skepsun.kototoro.search.domain.ContentSearchRepository
 
 @OptIn(ExperimentalCoroutinesApi::class)
 @HiltViewModel
-internal class SearchHomeViewModel @Inject constructor(repository: PopularCatalogRepository) : ViewModel() {
-    private val refresh = MutableStateFlow(0)
+internal class SearchHomeViewModel @Inject constructor(
+    val savedSearches: org.skepsun.kototoro.search.discovery.SavedDiscoverySearches,
+    private val catalog: DiscoveryCatalog,
+    private val queries: ContentSearchRepository,
+    private val settings: AppSettings,
+) : ViewModel() {
+    private val pages = mutableMapOf<DiscoveryFormat, List<DiscoveryTitle>>()
 
-    val recommendations = combine(PopularCatalog.entries.map { catalog ->
-        refresh.flatMapLatest { repository.preview(catalog, refresh = it != 0) }
-            .onStart { emit(PopularCatalogPreview()) }
-    }) { previews ->
-        PopularCatalog.entries.zip(previews.toList()).toMap()
-    }.stateIn(
-        viewModelScope,
-        SharingStarted.WhileSubscribed(5_000),
-        PopularCatalog.entries.associateWith { PopularCatalogPreview() },
-    )
+    suspend fun browse(format: DiscoveryFormat, refresh: Boolean): List<DiscoveryTitle> {
+        if (!refresh) pages[format]?.let { return it }
+        return catalog.list(format).also { pages[format] = it }
+    }
 
-    fun retry() = refresh.update { it + 1 }
+    val recent = settings.observeAsFlow(AppSettings.KEY_INCOGNITO_MODE) { isIncognitoModeEnabled }
+        .flatMapLatest { if (it) flowOf(emptyList()) else queries.observeRecentQueries(8) }
+        .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5_000), emptyList())
+
+    fun record(query: String) {
+        if (!settings.isIncognitoModeEnabled) queries.saveSearchQuery(query)
+    }
+
+    fun forget(query: String) { viewModelScope.launch { queries.deleteSearchQuery(query) } }
 }

@@ -417,13 +417,11 @@ private fun MainShellTopLevelEntryContent(
             org.skepsun.kototoro.search.ui.compose.SearchHomeRoute(
                 contentPadding = contentPadding,
                 onSearch = onOpenSearch,
-                onOpenCatalog = appRouter::openPopularCatalog,
-                onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
-                initialContentKinds = if (cinema) {
-                    setOf(if (cinemaTab == CinemaKind.MOVIE) SearchContentKind.MOVIE else SearchContentKind.SERIES)
-                } else {
-                    ALL_SEARCH_CONTENT_KINDS
-                },
+                router = appRouter,
+                initialFormat = if (cinema) {
+                    if (cinemaTab == CinemaKind.MOVIE) org.skepsun.kototoro.search.discovery.DiscoveryFormat.MOVIES
+                    else org.skepsun.kototoro.search.discovery.DiscoveryFormat.SERIES
+                } else null,
             )
         }
         org.skepsun.kototoro.main.ui.navigation3.HomeNavKey -> HomeRoute(
@@ -459,6 +457,7 @@ private fun MainShellTopLevelEntryContent(
             navigateToDetailsWithOrigin = navigateToDetailsWithOrigin,
         )
         org.skepsun.kototoro.main.ui.navigation3.FavoritesNavKey -> FavoritesTopLevelRouteContent(
+            onBrowse = { mainNavigator.openTopLevel(org.skepsun.kototoro.main.ui.navigation3.SearchHomeNavKey) },
             animatedVisibilityScope = animatedVisibilityScope,
             appRouter = appRouter,
             contentPadding = contentPadding,
@@ -702,6 +701,7 @@ private fun MainShellTopLevelEntryContent(
                             viewModel = viewModel,
                             onBackClick = { mainNavState.pop() },
                             onOpenCatalogTitle = appRouter::openPopularCatalogTitle,
+                        catalogRouter = appRouter,
                             onOpenContent = { content, sharedElementKey ->
                                 navigateToDetailsWithContent(content, sharedElementKey)
                             },
@@ -1886,6 +1886,7 @@ internal fun HistoryTopLevelRouteContent(
 
 @Composable
 internal fun FavoritesTopLevelRouteContent(
+    onBrowse: () -> Unit,
     animatedVisibilityScope: androidx.compose.animation.AnimatedVisibilityScope,
     appRouter: org.skepsun.kototoro.core.nav.AppRouter,
     contentPadding: androidx.compose.foundation.layout.PaddingValues,
@@ -2230,6 +2231,7 @@ internal fun FavoritesTopLevelRouteContent(
 
     CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
         KototoroFavoritesHostRoute(
+            onBrowse = onBrowse,
             appRouter = appRouter,
             contentPadding = contentPadding,
             refreshGeneration = 0,

@@ -7,6 +7,12 @@ import dagger.hilt.android.lifecycle.HiltViewModel
 import dagger.assisted.Assisted
 import dagger.assisted.AssistedFactory
 import dagger.assisted.AssistedInject
+import kotlinx.coroutines.flow.flatMapLatest
+import kotlinx.coroutines.flow.flowOf
+import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.onStart
+import org.skepsun.kototoro.search.discovery.DiscoveryFormat
+import org.skepsun.kototoro.search.discovery.DiscoveryCatalog
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.Job
@@ -83,6 +89,7 @@ class SearchViewModel @AssistedInject constructor(
     private val historyRepository: HistoryRepository,
     private val favouritesRepository: FavouritesRepository,
     private val popularCatalogRepository: PopularCatalogRepository,
+    private val discoveryCatalog: DiscoveryCatalog,
 ) : BaseViewModel() {
 
     @AssistedFactory
@@ -133,6 +140,20 @@ class SearchViewModel @AssistedInject constructor(
                 popularCatalogRepository.search(query, catalogs)
             } else emptyMap()
         }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(5_000), emptyMap())
+    @OptIn(ExperimentalCoroutinesApi::class)
+    internal val otherCatalogs = filters.map { filters ->
+        if (kind != SearchKind.SIMPLE || query.isBlank() || filters.pinnedOnly ||
+            filters.languagePresetId > 0 || filters.sourceTypes != ALL_SOURCE_TYPES) emptyList()
+        else listOf(DiscoveryFormat.NOVELS, DiscoveryFormat.BOOKS, DiscoveryFormat.MOVIES, DiscoveryFormat.SERIES)
+            .filter { it.scope in filters.contentKinds }
+    }.distinctUntilChanged().flatMapLatest { formats ->
+        if (formats.isEmpty()) flowOf(emptyMap()) else combine(formats.map { format ->
+            flow {
+                emit(format to runCatchingCancellable { discoveryCatalog.list(format, query) }.getOrDefault(emptyList()))
+            }.onStart { emit(format to emptyList()) }
+        }) { groups -> groups.filter { it.second.isNotEmpty() }.toMap() }
+    }.stateIn(viewModelScope + Dispatchers.IO, SharingStarted.WhileSubscribed(5_000), emptyMap())
+
     val languagePresets: StateFlow<List<SourcePreset>> = sourcePresetsRepository.observeAll()
         .stateIn(viewModelScope + Dispatchers.IO, SharingStarted.Eagerly, emptyList())
     val globalTagBlacklist: StateFlow<Set<String>> = appSettings.observeAsStateFlow(

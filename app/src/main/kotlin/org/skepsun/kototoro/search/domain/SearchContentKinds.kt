@@ -15,6 +15,7 @@ enum class SearchContentKind {
     VIDEO,
     MOVIE,
     SERIES,
+    LIGHT_NOVEL,
 }
 
 val ALL_SEARCH_CONTENT_KINDS: Set<SearchContentKind> = SearchContentKind.entries.toSet()
@@ -26,7 +27,8 @@ data class SearchContentKindOption(
 
 val SEARCH_CONTENT_KIND_OPTIONS: List<SearchContentKindOption> = listOf(
     SearchContentKindOption(SearchContentKind.MANGA, R.string.content_type_manga),
-    SearchContentKindOption(SearchContentKind.NOVEL, R.string.content_type_novel),
+    SearchContentKindOption(SearchContentKind.LIGHT_NOVEL, R.string.discovery_novels),
+    SearchContentKindOption(SearchContentKind.NOVEL, R.string.media_books),
     SearchContentKindOption(SearchContentKind.VIDEO, R.string.content_type_video),
     SearchContentKindOption(SearchContentKind.MOVIE, R.string.cinema_movies),
     SearchContentKindOption(SearchContentKind.SERIES, R.string.cinema_series),
@@ -36,7 +38,7 @@ fun SearchContentKind.matches(source: ContentSource): Boolean {
     val contentType = source.getContentType()
     return when (this) {
         SearchContentKind.MANGA -> contentType !in setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL, ContentType.VIDEO, ContentType.HENTAI_VIDEO)
-        SearchContentKind.NOVEL -> contentType in setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL)
+        SearchContentKind.NOVEL, SearchContentKind.LIGHT_NOVEL -> contentType in setOf(ContentType.NOVEL, ContentType.HENTAI_NOVEL)
         SearchContentKind.VIDEO -> contentType in setOf(ContentType.VIDEO, ContentType.HENTAI_VIDEO)
         SearchContentKind.MOVIE, SearchContentKind.SERIES -> contentType == ContentType.VIDEO
     }

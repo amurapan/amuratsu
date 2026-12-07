@@ -80,6 +80,7 @@ import org.skepsun.kototoro.space.ui.LocalBrowseSpaceId
 fun KototoroFavoritesHostRoute(
     appRouter: AppRouter,
     contentPadding: PaddingValues,
+    onBrowse: (() -> Unit)? = null,
     initialCategoryId: Long = NO_ID,
     initialCategoryTitle: String? = null,
     onNavigateToDetails: ((Content, String?) -> Unit)? = null,
@@ -321,6 +322,11 @@ fun KototoroFavoritesHostRoute(
         return
     }
 
+    val emptyCollection by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
+    if (emptyCollection) {
+        EmptyCollectionScreen(contentPadding, onBrowse ?: { appRouter.openList(org.skepsun.kototoro.core.parser.starter.StarterSource.AMURATSU_STARTER_MANGA, null, null) })
+        return
+    }
     if (uiState.isEmpty) {
         Box(
             modifier = Modifier
