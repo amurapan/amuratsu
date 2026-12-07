@@ -1909,6 +1909,13 @@ internal fun FavoritesTopLevelRouteContent(
     val viewModel = spaceBoundHiltViewModel<org.skepsun.kototoro.favourites.ui.container.FavouritesContainerViewModel>(
         "favorites",
     )
+    if (!org.skepsun.kototoro.core.ui.adaptive.LocalUiPresentationConfig.current.isTv) {
+        CompositionLocalProvider(LocalNavAnimatedVisibilityScope provides animatedVisibilityScope) {
+            KototoroFavoritesHostRoute(appRouter = appRouter, contentPadding = contentPadding, onBrowse = onBrowse,
+                onNavigateToDetails = navigateToDetailsWithContent, registerFilterCallback = false, viewModel = viewModel)
+        }
+        return
+    }
     val selectedGroupTab by viewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by viewModel.globalFavoritesState.selectedSourceTags.collectAsStateWithLifecycle()
     val context = LocalContext.current

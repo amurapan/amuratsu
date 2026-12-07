@@ -190,4 +190,10 @@
     <string name="shelf_pick_art">Выбрать обложки полки</string>
     <string name="shelf_art_count">Выбрано %1$d из 4. Сними выбор для автоматической обложки.</string>
     <string name="library_notes_scenes">Цитаты, страницы и сцены</string>
+    <string name="catalog_releases_for_title">Доступные главы и серии</string>
+    <string name="catalog_follow_sequels">Показать продолжения и приквелы дальше по цепочке</string>
+    <string name="webtoon_navigator">Просмотренные страницы этой главы</string>
+    <string name="catalog_try_spelling">Искать «%1$s»?</string>
+    <string name="catalog_book_editions">Издания (%1$d)</string>
+    <string name="catalog_audio_edition">Аудиокнига</string>
 </resources>

@@ -1,5 +1,11 @@
 package org.skepsun.kototoro.search.ui.compose
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import org.skepsun.kototoro.search.discovery.discoveryKey
+import org.skepsun.kototoro.search.discovery.discoveryPicks
+import org.skepsun.kototoro.search.discovery.searchRank
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -26,12 +32,17 @@ import org.skepsun.kototoro.search.domain.ContentSearchRepository
 internal class SearchHomeViewModel @Inject constructor(
     val savedSearches: org.skepsun.kototoro.search.discovery.SavedDiscoverySearches,
     private val catalog: DiscoveryCatalog,
+    private val sourceLookup: dagger.Lazy<org.skepsun.kototoro.home.data.PopularCatalogSources>,
+    private val releaseTester: dagger.Lazy<org.skepsun.kototoro.settings.sources.test.SourceTester>,
     private val observedTracks: org.skepsun.kototoro.search.discovery.ObservedTracks,
     private val tracking: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService,
     private val favourites: org.skepsun.kototoro.favourites.domain.FavouritesRepository,
     private val queries: ContentSearchRepository,
     private val settings: AppSettings,
 ) : ViewModel() {
+    val releaseSources get() = sourceLookup.get()
+    val chapterTester get() = releaseTester.get()
+
     private val pages = mutableMapOf<DiscoveryFormat, List<DiscoveryTitle>>()
 
     suspend fun browse(format: DiscoveryFormat, refresh: Boolean): List<DiscoveryTitle> {
@@ -47,7 +58,30 @@ internal class SearchHomeViewModel @Inject constructor(
         return kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) { results.map(observedTracks::withLanguages) }
     }
 
-    suspend fun related(work: DiscoveryTitle) = catalog.related(work)
+    suspend fun spelling(query: String, formats: List<DiscoveryFormat>, russian: Boolean): String? {
+        val text = query.trim()
+        val key = text.discoveryKey()
+        if (key.length !in 4..55) return null
+        fun closest(candidates: List<DiscoveryTitle>) = candidates.asSequence().filter { it.format in formats }
+            .filter { it.searchRank(key) == 3 }.map { it.title(russian) }.distinctBy { it.discoveryKey() }.take(2).toList().singleOrNull()
+        val cached = searchPages.snapshot().values.flatten() + discoveryPicks
+        closest(cached)?.let { return it }
+        if (text.length < 5 || text.any(Char::isWhitespace)) return null
+        val prefix = text.take((text.length - 2).coerceIn(3, 6))
+        val shortlist = if (formats.size == 1) formats else listOf(DiscoveryFormat.ANIME, DiscoveryFormat.MANGA)
+        return kotlinx.coroutines.withTimeoutOrNull(5_000L) {
+            kotlinx.coroutines.coroutineScope {
+                val candidates = shortlist.map { format -> async {
+                    runCatchingCancellable { search(format, prefix) }.getOrDefault(emptyList())
+                } }.awaitAll().flatten()
+                closest(candidates)
+            }
+        }
+    }
+
+    suspend fun family(work: DiscoveryTitle, expand: Boolean) = catalog.family(work, expand)
+
+    suspend fun editionCredits(rows: List<org.skepsun.kototoro.search.discovery.RelatedEdition>) = catalog.credits(rows)
 
     suspend fun fanfiction(filter: org.skepsun.kototoro.search.discovery.FanfictionFilter) = catalog.fanfiction(filter)
 

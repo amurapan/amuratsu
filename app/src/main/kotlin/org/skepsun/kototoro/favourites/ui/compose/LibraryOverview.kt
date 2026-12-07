@@ -30,8 +30,8 @@ internal fun LibraryOverview(
     open: (Content) -> Unit,
 ) {
     val library by model.overviewState.collectAsStateWithLifecycle()
-    val settings by model.uiState.collectAsStateWithLifecycle()
-    val shelves = settings.categories.filterNot { it.id == FavouriteCategory.NO_ID }
+    val categories by model.overviewAllCategories.collectAsStateWithLifecycle()
+    val shelves = remember(categories) { categories.filter { it.isVisibleInLibrary } }
     var choice by rememberSaveable { mutableLongStateOf(FavouriteCategory.NO_ID) }
     val current = shelves.find { it.id == choice }?.id ?: FavouriteCategory.NO_ID
     var searching by rememberSaveable { mutableStateOf(false) }
@@ -76,12 +76,12 @@ internal fun LibraryOverview(
     }
     val scope = rememberCoroutineScope()
     fun resolve(id: Long, action: (Content) -> Unit) {
-        scope.launch { model.resolveSelectedContents(listOf(id)).firstOrNull()?.let(action) }
+        scope.launch { model.resolveOverviewContents(listOf(id)).firstOrNull()?.let(action) }
     }
-    val memberships = remember(library.membershipsByCategory, settings.categories) {
+    val memberships = remember(library.membershipsByCategory, categories) {
         buildMap<Long, MutableList<String>> {
-            for (shelf in shelves) for (entry in library.membershipsByCategory[shelf.id].orEmpty()) {
-                shelf.title?.let { getOrPut(entry.entityId, ::mutableListOf).add(it) }
+            for (shelf in categories) for (entry in library.membershipsByCategory[shelf.id].orEmpty()) {
+                getOrPut(entry.entityId, ::mutableListOf).add(shelf.title)
             }
         }
     }
@@ -136,7 +136,7 @@ internal fun LibraryOverview(
         smartShelves = smartShelves.filter { it.name != smartName }
         smartStore.save(smartShelves); smartName = null; mode = ""
     }, close = { mode = "" })
-    if (mode == "trip") TripDownloads(rows, model::resolveSelectedContents, { mode = "" })
+    if (mode == "trip") TripDownloads(rows, model::resolveOverviewContents, { mode = "" })
     if (mode == "rules") AlertDialog(onDismissRequest = { mode = "" }, title = { Text(stringResource(R.string.library_smart_rules)) },
         text = { Column { ruleLabels.forEachIndexed { index, label ->
             TextButton({ rule = index; mode = "" }) { Text(stringResource(label)) }
@@ -154,7 +154,7 @@ internal fun LibraryOverview(
                     Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_add), stringResource(R.string.import_file))
                 }
                 ShelfFileActions(router, shelves.find { it.id == current }?.title ?: stringResource(R.string.library_shelves),
-                    export = { model.resolveSelectedContents(rows) }) { load, save ->
+                    export = { model.resolveOverviewContents(rows) }) { load, save ->
                     Box {
                         IconButton(onClick = { options = true }) {
                             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_more_vert), stringResource(R.string.library_tools))
@@ -243,7 +243,7 @@ internal fun LibraryOverview(
                                             row.contentType?.name?.contains("NOVEL") == true -> R.drawable.discover_books
                                             else -> R.drawable.discover_manga
                                         }
-                                        androidx.compose.foundation.Image(androidx.compose.ui.res.painterResource(art), null,
+                                        coil3.compose.AsyncImage(art, null,
                                             Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                                         (artwork ?: row.resolvedCoverUrl)?.let { AsyncImage(it, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop) }
                                     }

@@ -6,6 +6,8 @@ import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.input.pointer.pointerInput
@@ -22,18 +24,20 @@ internal fun WebtoonPageNavigator(
     pages: List<ReaderPage>, visible: IntRange, pipeline: ComposeReaderImagePipeline, images: ImageLoader,
     modifier: Modifier, jump: (Int) -> Unit,
 ) {
-    val seen = remember { mutableStateMapOf<Long, Boolean>() }
     val active = pages.getOrNull(visible.first) ?: return
-    LaunchedEffect(visible, pages) {
-        for (index in visible) pages.getOrNull(index)?.let { seen[it.readerKey] = true }
+    val seen = remember(active.chapterId) { mutableStateMapOf<Long, Boolean>() }
+    LaunchedEffect(visible, pages, active.chapterId) {
+        for (index in visible) pages.getOrNull(index)?.takeIf { it.chapterId == active.chapterId }?.let { seen[it.readerKey] = true }
     }
     var expanded by remember(active.chapterId) { mutableStateOf(false) }
-    val choices = remember(pages, active.chapterId, seen.size) {
-        pages.withIndex().filter { it.value.chapterId == active.chapterId && it.value.readerKey in seen }
+    if (seen.size < 2) return
+    val choices = remember(pages, active.chapterId, expanded, seen.size) {
+        if (expanded) pages.withIndex().filter { it.value.chapterId == active.chapterId && it.value.readerKey in seen }
+        else emptyList()
     }
-    if (choices.size < 2) return
+    val label = stringResource(R.string.webtoon_navigator)
     Column(modifier, horizontalAlignment = Alignment.End) {
-        FilledTonalIconButton({ expanded = !expanded }, modifier = Modifier.size(48.dp).pointerInput(active.chapterId) {
+        FilledTonalIconButton({ expanded = !expanded }, modifier = Modifier.size(48.dp).semantics { contentDescription = label }.pointerInput(active.chapterId) {
             detectVerticalDragGestures(onDragStart = { expanded = true }) { change, _ -> change.consume() }
         }) { Text((active.index + 1).toString(), modifier = Modifier, style = MaterialTheme.typography.labelMedium) }
         if (expanded) Surface(shape = MaterialTheme.shapes.medium, tonalElevation = 4.dp) {

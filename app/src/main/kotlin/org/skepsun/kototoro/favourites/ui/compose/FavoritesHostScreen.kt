@@ -98,7 +98,6 @@ fun KototoroFavoritesHostRoute(
      */
     activeFavouritesHostRef: androidx.compose.runtime.MutableState<FavouritesListHost?>? = null,
 ) {
-    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val mainChromeController = LocalMainChromeController.current
     val context = LocalContext.current
     val spaceId = LocalBrowseSpaceId.current
@@ -109,10 +108,10 @@ fun KototoroFavoritesHostRoute(
         viewModel.bindSpace(spaceId)
     }
     if (onBrowse != null && !LocalUiPresentationConfig.current.isTv) {
-        val empty by viewModel.hasEmptyCollection.collectAsStateWithLifecycle()
+        val overview by viewModel.overviewState.collectAsStateWithLifecycle()
         when {
-            uiState.isLoading -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
-            empty -> ShelfFileActions(appRouter, "", null) { load, _ ->
+            !overview.isInitialized -> Box(Modifier.fillMaxSize(), contentAlignment = Alignment.Center) { CircularProgressIndicator() }
+            overview.allEntityIds.isEmpty() -> ShelfFileActions(appRouter, "", null) { load, _ ->
                 EmptyCollectionScreen(contentPadding, onBrowse, appRouter::showImportDialog, load)
             }
             else -> LibraryOverview(viewModel, appRouter, contentPadding) { content ->
@@ -121,6 +120,7 @@ fun KototoroFavoritesHostRoute(
         }
         return
     }
+    val uiState by viewModel.uiState.collectAsStateWithLifecycle()
     val globalState = viewModel.globalFavoritesState
     val selectedGroupTab by viewModel.currentGroupTab.collectAsStateWithLifecycle()
     val selectedSourceTags by globalState.selectedSourceTags.collectAsStateWithLifecycle()

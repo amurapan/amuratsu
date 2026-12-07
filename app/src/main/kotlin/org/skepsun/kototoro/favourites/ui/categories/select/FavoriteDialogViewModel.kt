@@ -122,7 +122,7 @@ class FavoriteDialogViewModel @Inject constructor(
 
     private val writeLock = kotlinx.coroutines.sync.Mutex()
     val pendingWrites = MutableStateFlow(0)
-    val writeFailed = MutableStateFlow(false)
+    val failedWrites = MutableStateFlow<Set<Long>>(emptySet())
 
     fun setChecked(categoryId: Long, isChecked: Boolean) {
         val snapshot = mangaState.value
@@ -133,7 +133,6 @@ class FavoriteDialogViewModel @Inject constructor(
             pendingWrites.value += 1
             try {
                 writeLock.withLock {
-                    writeFailed.value = false
                     kotlinx.coroutines.withContext(Dispatchers.IO) {
                         if (isChecked) {
                             favouritesRepository.addToCategory(categoryId, snapshot)
@@ -141,12 +140,13 @@ class FavoriteDialogViewModel @Inject constructor(
                             favouritesRepository.removeFromCategory(categoryId, snapshot.ids())
                         }
                     }
+                    failedWrites.value = failedWrites.value - categoryId
                     refreshTrigger.value = Any()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                writeFailed.value = true
+                failedWrites.value = failedWrites.value + categoryId
             } finally {
                 pendingWrites.value -= 1
             }

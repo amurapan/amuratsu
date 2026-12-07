@@ -16,9 +16,14 @@ import org.skepsun.kototoro.search.discovery.*
 @Composable
 internal fun AdaptationsDialog(item: DiscoveryTitle, model: SearchHomeViewModel, router: AppRouter, onFind: (String, DiscoveryFormat) -> Unit, close: () -> Unit) {
     var retry by remember { mutableIntStateOf(0) }
-    val response by key(item, retry) { produceState<Result<List<RelatedEdition>>?>(null) {
-        value = runCatchingCancellable { model.related(item) }
+    var expand by remember(item) { mutableStateOf(false) }
+    val response by key(item, retry, expand) { produceState<Result<FamilyEditions>?>(null) {
+        value = runCatchingCancellable { model.family(item, expand) }
     } }
+    val family = response?.getOrNull()
+    val credits by produceState<Map<Pair<Boolean, Long>, String>>(emptyMap(), family) {
+        family?.let { value = runCatchingCancellable { model.editionCredits(it.editions) }.getOrDefault(emptyMap()) }
+    }
     var byDate by remember { mutableStateOf(true) }
     var reveal by remember { mutableStateOf(false) }
     var other by remember { mutableStateOf<DiscoveryTitle?>(null) }
@@ -42,12 +47,14 @@ internal fun AdaptationsDialog(item: DiscoveryTitle, model: SearchHomeViewModel,
             if (response == null) item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
             else if (response?.isFailure == true) item { TextButton({ retry++ }) { Text(stringResource(R.string.retry)) } }
             else {
-                val editions = response?.getOrNull().orEmpty()
+                val editions = family?.ordered(byDate).orEmpty()
                 if (editions.isEmpty()) item { Text(stringResource(R.string.nothing_found)) }
-                val order = if (byDate) compareBy<RelatedEdition> { it.date.isEmpty() }.thenBy { it.date }
-                    else compareBy<RelatedEdition> { it.order }.thenBy { it.date }
-                items(editions.sortedWith(order), key = { it.title.url.orEmpty() }) { edition ->
-                    DiscoveryTitleRow(edition.title.copy(credit = listOf(edition.relationship, edition.date.take(4)).filter(String::isNotBlank).joinToString(" · ")),
+                if (!expand && editions.any { it.title.format == item.format && it.order in setOf(0, 2) }) item {
+                    TextButton({ expand = true }) { Text(stringResource(R.string.catalog_follow_sequels)) }
+                }
+                items(editions, key = { it.title.url.orEmpty() }) { edition ->
+                    val credit = edition.title.trackingId?.let { credits[(edition.title.format == DiscoveryFormat.ANIME) to it] }
+                    DiscoveryTitleRow(edition.title.copy(credit = listOfNotNull(edition.relationship, credit, edition.date.take(4)).filter(String::isNotBlank).joinToString(" · ")),
                         editShelves = { router.showFavoriteDialog(edition.title.libraryContent()) }) { other = edition.title }
                 }
             }

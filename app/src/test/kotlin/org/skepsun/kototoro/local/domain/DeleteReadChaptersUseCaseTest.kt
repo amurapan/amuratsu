@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.local.domain
 
+import org.skepsun.kototoro.local.data.DownloadReceipt
+import org.skepsun.kototoro.local.data.DownloadReceipts
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.mockk
@@ -31,6 +33,10 @@ class DeleteReadChaptersUseCaseTest {
 	private val mangaRepositoryFactory = mockk<ContentRepository.Factory>(relaxed = true)
 	private val db = mockk<MangaDatabase>(relaxed = true)
 
+	private val receipts = mockk<DownloadReceipts>()
+
+	private suspend fun cleanRecorded() = useCase.clean(receipts, useCase.preview(receipts)).first
+
 	private val useCase = DeleteReadChaptersUseCase(
 		localContentRepository,
 		historyRepository,
@@ -45,6 +51,13 @@ class DeleteReadChaptersUseCaseTest {
 		every { Uri.parse(any()) } returns mockUri
 		every { mockUri.scheme } returns "file"
 		every { mockUri.path } returns "/tmp/manga"
+        every { receipts.kept(any()) } returns false
+        every { receipts.find(any(), any()) } answers {
+            val id = secondArg<Long>()
+            DownloadReceipt(firstArg(), id, "file:///tmp/manga/$id.cbz", 48, "digest-$id", emptyList())
+        }
+        every { receipts.unchanged(any()) } returns true
+        every { receipts.file(any()) } returns mockk { every { exists() } returns false }
 		coEvery { db.getChaptersDao().findAll(any()) } returns emptyList()
 		coEvery { localContentRepository.getRemoteContent(any()) } returns null
 	}
@@ -110,11 +123,11 @@ class DeleteReadChaptersUseCaseTest {
 		coEvery { localContentRepository.getAll() } returns listOf(manga)
 
 		// Act
-		val deletedCount = useCase.invoke()
+		val deletedCount = cleanRecorded()
 
 		// Assert: should delete chapter 1, keep 2 and 3
 		assertEquals(1, deletedCount)
-		coVerify { localContentRepository.deleteChapters(manga, setOf(1L)) }
+		coVerify { localContentRepository.deleteChapters(manga, setOf(1L), any()) }
 		coVerify(exactly = 0) { mangaRepositoryFactory.create(any()) }
 	}
 
@@ -140,13 +153,13 @@ class DeleteReadChaptersUseCaseTest {
 		coEvery { localContentRepository.getAll() } returns listOf(manga)
 
 		// Act
-		val deletedCount = useCase.invoke()
+		val deletedCount = cleanRecorded()
 
 		// Assert: after sorting chronologically, list is [1, 2, 3]. History is 2.
 		// So we take chapters before 2 (which is 1). It must delete 1, NOT 3!
 		assertEquals(1, deletedCount)
-		coVerify { localContentRepository.deleteChapters(manga, setOf(1L)) }
-		coVerify(exactly = 0) { localContentRepository.deleteChapters(manga, setOf(3L)) }
+		coVerify { localContentRepository.deleteChapters(manga, setOf(1L), any()) }
+		coVerify(exactly = 0) { localContentRepository.deleteChapters(manga, setOf(3L), any()) }
 	}
 
 	@Test
@@ -191,11 +204,11 @@ class DeleteReadChaptersUseCaseTest {
 		coEvery { localContentRepository.getAll() } returns listOf(manga)
 
 		// Act
-		val deletedCount = useCase.invoke()
+		val deletedCount = cleanRecorded()
 
 		// Assert: should delete chapter 1 and 2, which are the downloaded ones before history chapter 3
 		assertEquals(2, deletedCount)
-		coVerify { localContentRepository.deleteChapters(manga, setOf(1L, 2L)) }
+		coVerify { localContentRepository.deleteChapters(manga, setOf(1L, 2L), any()) }
 	}
 
 	@Test
@@ -261,10 +274,36 @@ class DeleteReadChaptersUseCaseTest {
 		coEvery { localContentRepository.findSavedContent(manga) } returns localContent
 
 		// Act
-		val deletedCount = useCase.invoke()
+		val deletedCount = cleanRecorded()
 
 		// Assert: should delete chapter 1
 		assertEquals(1, deletedCount)
-		coVerify { localContentRepository.deleteChapters(manga, setOf(1L)) }
+		coVerify { localContentRepository.deleteChapters(manga, setOf(1L), any()) }
 	}
+
+    @Test
+    fun `unrecorded imports and kept downloads never enter cleanup`() = runTest {
+        val work = createContent(100L, listOf(createChapter(1, 1f), createChapter(2, 2f)))
+        coEvery { localContentRepository.getAll() } returns listOf(work)
+        every { receipts.find(any(), any()) } returns null
+        assertEquals(emptyList<Any>(), useCase.preview(receipts))
+        every { receipts.kept(any()) } returns true
+        assertEquals(emptyList<Any>(), useCase.preview(receipts))
+        coVerify(exactly = 0) { localContentRepository.deleteChapters(any(), any(), any()) }
+    }
+
+    @Test
+    fun `changed files are skipped if replaced between preview and removal`() = runTest {
+        val work = createContent(100L, listOf(createChapter(1, 1f), createChapter(2, 2f)))
+        coEvery { historyRepository.getOne(work) } returns ContentHistory(
+            createdAt = Instant.now(), updatedAt = Instant.now(), chapterId = 2, page = 0,
+            scroll = 0, percent = 0.5f, chaptersCount = 2,
+        )
+        coEvery { localContentRepository.getAll() } returns listOf(work)
+        val preview = useCase.preview(receipts)
+        assertEquals(listOf(1L), preview.single().second.map { it.chapter })
+        every { receipts.unchanged(any()) } returns false
+        assertEquals(0 to 0L, useCase.clean(receipts, preview))
+        coVerify(exactly = 0) { localContentRepository.deleteChapters(any(), any(), any()) }
+    }
 }

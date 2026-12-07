@@ -101,12 +101,12 @@ fun FavoriteCategoryDialogRoute(
 
     val content by viewModel.content.collectAsStateWithLifecycle()
     val pending by viewModel.pendingWrites.collectAsStateWithLifecycle()
-    val failed by viewModel.writeFailed.collectAsStateWithLifecycle()
+    val failed by viewModel.failedWrites.collectAsStateWithLifecycle()
     FavoriteCategoryDialog(
         contentTitle = manga.joinToStringWithLimit(LocalContext.current, 92) { it.title },
         items = content.items,
         saving = pending > 0,
-        saveFailed = failed,
+        failedCategories = failed,
         onCategoryToggle = viewModel::setChecked,
         onManageCategories = onManageCategories,
         onDismiss = { if (viewModel.pendingWrites.value == 0) onDismiss() },
@@ -125,7 +125,7 @@ fun FavoriteCategoryDialog(
     hasHiddenCategories: Boolean = false,
     onShowAllCategories: () -> Unit = {},
     saving: Boolean = false,
-    saveFailed: Boolean = false,
+    failedCategories: Set<Long> = emptySet(),
 ) {
     AlertDialog(
         onDismissRequest = { if (!saving) onDismiss() },
@@ -139,12 +139,12 @@ fun FavoriteCategoryDialog(
         },
         text = {
             androidx.compose.foundation.layout.Column {
-                if (saveFailed) Text(stringResource(R.string.library_save_failed), color = MaterialTheme.colorScheme.error)
-                FavoriteCategoryDialogContent(items, onCategoryToggle, hasHiddenCategories, onShowAllCategories)
+                if (failedCategories.isNotEmpty()) Text(stringResource(R.string.library_save_failed), color = MaterialTheme.colorScheme.error)
+                FavoriteCategoryDialogContent(items, onCategoryToggle, hasHiddenCategories, onShowAllCategories, saving, failedCategories)
             }
         },
         confirmButton = {
-            TvTextButton(onClick = onDismiss, enabled = !saving) {
+            TvTextButton(onClick = onDismiss, enabled = !saving && failedCategories.isEmpty()) {
                 Text(stringResource(R.string.done))
             }
         },
@@ -165,10 +165,12 @@ private fun FavoriteCategoryDialogContent(
     onCategoryToggle: (Long, Boolean) -> Unit,
     hasHiddenCategories: Boolean,
     onShowAllCategories: () -> Unit,
+    saving: Boolean,
+    failed: Set<Long>,
 ) {
     val empty = items.singleOrNull() as? EmptyState
-    CategoryChoicesContent(
-        choices = items.filterIsInstance<ContentCategoryItem>().map { item ->
+    val pending = androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateMapOf<Long, Boolean>() }
+    val choices = items.filterIsInstance<ContentCategoryItem>().map { item ->
             CategoryChoice(item.category.id, item.category.title,
                 when (item.checkedState) {
                     MaterialCheckBox.STATE_CHECKED -> ToggleableState.On
@@ -176,8 +178,21 @@ private fun FavoriteCategoryDialogContent(
                     else -> ToggleableState.Off
                 }, tracking = item.isTrackerEnabled && item.category.isTrackingEnabled,
                 hidden = !item.category.isVisibleInLibrary)
+        }
+    LaunchedEffect(items, saving, failed) {
+        if (!saving) pending.keys.toList().forEach { id ->
+            val persisted = choices.firstOrNull { it.id == id }?.state
+            if (id in failed || (persisted == ToggleableState.On) == pending[id]) pending.remove(id)
+        }
+    }
+    CategoryChoicesContent(
+        choices = choices.map { row ->
+            pending[row.id]?.let { row.copy(state = if (it) ToggleableState.On else ToggleableState.Off) } ?: row
         },
-        onToggle = onCategoryToggle,
+        onToggle = { id, checked ->
+            pending[id] = checked
+            onCategoryToggle(id, checked)
+        },
         loading = items.singleOrNull() == LoadingState,
         emptyMessage = empty?.textPrimaryText?.toString()
             ?: stringResource(empty?.textPrimary?.takeIf { it != 0 } ?: R.string.empty_favourite_categories),

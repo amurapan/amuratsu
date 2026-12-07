@@ -60,12 +60,21 @@ internal fun CatalogResultsRoute(
                 .distinctBy { it.format to (it.url ?: it.name) }.sortedBy { it.searchRank(key) }
         }
     }
+    val russian = isDiscoveryRussian()
+    val settled = requested.all(pages::containsKey)
+    val correction by produceState<String?>(null, query, requested, settled, russian) {
+        value = null
+        if (settled && requested.any { pages[it]?.isSuccess == true } && rows.none { it.searchRank(key) <= 1 }) {
+            value = viewModel.spelling(query, requested, russian)
+        }
+    }
     val context = androidx.compose.ui.platform.LocalContext.current
     val prefs = remember(context) { context.getSharedPreferences("amuratsu_discovery", android.content.Context.MODE_PRIVATE) }
     var speed by remember { mutableStateOf(prefs.getInt("wordsPerMinute", 0).takeIf { it > 0 }) }
     var limits by remember(query) { mutableStateOf(CatalogLimits()) }
     var refining by remember { mutableStateOf(false) }
     val filtered = remember(rows, speed, limits) { rows.filter { limits.accepts(it, speed) } }
+    val editions = remember(filtered) { filtered.groupBy(DiscoveryTitle::editionGroup) }
     if (refining) CatalogRefinements(rows, limits, speed, { new, readingSpeed ->
         limits = new
         speed = readingSpeed
@@ -86,7 +95,7 @@ internal fun CatalogResultsRoute(
         DiscoveryTitleSheet(item, router, { preview = null }, { text, format ->
             preview = null
             submit(text, format, false)
-        })
+        }, bookEditions = editions[item.editionGroup()].orEmpty(), onEditionSelected = { preview = it })
     }
     Surface(Modifier.fillMaxSize()) {
         Column(Modifier.fillMaxSize().safeDrawingPadding().imePadding().padding(horizontal = 12.dp)) {
@@ -119,7 +128,7 @@ internal fun CatalogResultsRoute(
                             var menu by remember { mutableStateOf(false) }
                             Box {
                                 IconButton({ menu = true }) {
-                                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_more_vert), stringResource(R.string.search))
+                                    Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_more_vert), stringResource(R.string.more_options))
                                 }
                                 DropdownMenu(menu, { menu = false }) {
                                     DropdownMenuItem({ Text(stringResource(R.string.discovery_source_search)) },
@@ -133,7 +142,11 @@ internal fun CatalogResultsRoute(
                             }
                         }
                     }
-                    items(filtered, key = { it.format.name + "/" + (it.url ?: it.name) }) { item ->
+                    correction?.let { suggestion -> item(key = "spelling") {
+                        TextButton({ submit(suggestion, selected, true) }) { Text(stringResource(R.string.catalog_try_spelling, suggestion)) }
+                    } }
+                    items(editions.values.toList(), key = { it.first().editionGroup() }) { group ->
+                        val item = group.firstOrNull { shelves[it].orEmpty().isNotEmpty() } ?: group.firstOrNull { !it.isAudiobook } ?: group.first()
                         DiscoveryTitleRow(item, shelves[item].orEmpty(), { router.showFavoriteDialog(item.libraryContent()) }) { preview = item }
                     }
                     if (!loading && filtered.isEmpty()) item { Text(stringResource(R.string.discovery_no_matches)) }

@@ -180,7 +180,7 @@ internal fun SearchHomeRoute(
                             Row(horizontalArrangement = Arrangement.spacedBy(9.dp)) {
                                 row.forEach { entry ->
                                     DiscoveryArtCard(stringResource(entry.label), { format = entry }, Modifier.weight(1f).height(96.dp)) {
-                                        Image(painterResource(entry.art), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                                        coil3.compose.AsyncImage(entry.art, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                                     }
                                 }
                             }

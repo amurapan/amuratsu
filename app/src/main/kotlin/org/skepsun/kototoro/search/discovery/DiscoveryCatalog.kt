@@ -1,5 +1,11 @@
 package org.skepsun.kototoro.search.discovery
 
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import okhttp3.MediaType.Companion.toMediaType
+import okhttp3.RequestBody.Companion.toRequestBody
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import javax.inject.Inject
 import javax.inject.Singleton
 import kotlinx.coroutines.Dispatchers
@@ -28,7 +34,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
         val endpoint = when {
             host == "gutenberg.org" && parts.firstOrNull() == "ebooks" && id != null -> {
                 format = DiscoveryFormat.BOOKS
-                "https://gutendex.com/books/$id"
+                "https://www.gutenberg.org/ebooks/$id"
             }
             host == "tvmaze.com" && parts.firstOrNull() == "shows" && id != null -> {
                 format = DiscoveryFormat.SERIES
@@ -44,10 +50,18 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
             else -> return@withContext null
         }
         val request = Request.Builder().url(endpoint).header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
-        val data = http.newCall(request).await().use { if (!it.isSuccessful) return@withContext null; JSONObject(it.body.string()) }
+        val raw = http.newCall(request).await().use { if (!it.isSuccessful) return@withContext null; it.body.string() }
+        if (format == DiscoveryFormat.BOOKS) {
+            val doc = org.jsoup.Jsoup.parse(raw, endpoint)
+            val title = doc.select("table.bibrec tr").firstOrNull { it.selectFirst("th")?.text() == "Title" }
+                ?.selectFirst("td")?.text()?.takeIf(String::isNotBlank) ?: doc.selectFirst("#book_title")?.text()
+                ?: return@withContext null
+            val credit = doc.select("a[itemprop=creator]").joinToString(", ") { it.text() }
+            return@withContext DiscoveryTitle(format, title, credit = credit, url = endpoint,
+                cover = "https://www.gutenberg.org/cache/epub/$id/pg$id.cover.medium.jpg")
+        }
+        val data = JSONObject(raw)
         val work = when (format) {
-            DiscoveryFormat.BOOKS -> DiscoveryTitle(format, data.text("title"), credit = data.optJSONArray("authors")?.optJSONObject(0)?.text("name").orEmpty(),
-                cover = data.optJSONObject("formats")?.text("image/jpeg"), url = "https://www.gutenberg.org/ebooks/$id")
             DiscoveryFormat.SERIES -> DiscoveryTitle(format, data.text("name"), credit = data.text("premiered").take(4),
                 cover = data.optJSONObject("image")?.text("medium"), url = data.text("url"))
             else -> {
@@ -84,6 +98,82 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                 add(RelatedEdition(title, rel.text("relation"), date))
             }
         }.distinctBy { it.title.url }
+    }
+
+    internal suspend fun family(root: DiscoveryTitle, expand: Boolean): FamilyEditions {
+        val initial = related(root)
+        val editions = initial.associateByTo(linkedMapOf()) { it.title.url ?: it.title.name }
+        val rootKey = root.url ?: root.name
+        val before = mutableSetOf<Pair<String, String>>()
+        fun connect(key: String, list: List<RelatedEdition>) {
+            for (row in list) {
+                val other = row.title.url ?: row.title.name
+                when (row.relationship.lowercase()) {
+                    "prequel" -> before.add(other to key)
+                    "sequel" -> before.add(key to other)
+                }
+            }
+        }
+        connect(rootKey, initial)
+        if (expand) {
+            val visited = mutableSetOf(rootKey)
+            var frontier = initial
+            while (visited.size < 13) {
+                val next = frontier.filter { it.title.format == root.format && it.order in setOf(0, 2) &&
+                    (it.title.url ?: it.title.name) !in visited }.distinctBy { it.title.url }.take(minOf(4, 13 - visited.size))
+                if (next.isEmpty()) break
+                val discovered = coroutineScope {
+                    next.map { row -> async {
+                        row to runCatchingCancellable { related(row.title) }.getOrDefault(emptyList())
+                    } }.awaitAll()
+                }
+                for ((node, links) in discovered) {
+                    val key = node.title.url ?: node.title.name
+                    visited.add(key)
+                    connect(key, links)
+                    links.forEach { link -> editions.putIfAbsent(link.title.url ?: link.title.name, link) }
+                }
+                frontier = editions.values.toList()
+            }
+        }
+        editions.remove(rootKey)
+        return FamilyEditions(root, editions.values.toList(), before)
+    }
+
+    internal suspend fun credits(editions: List<RelatedEdition>): Map<Pair<Boolean, Long>, String> = withContext(Dispatchers.IO) {
+        val fields = listOf("animes" to true, "mangas" to false).mapNotNull { (field, anime) ->
+            val ids = editions.asSequence().filter { (it.title.format == DiscoveryFormat.ANIME) == anime }
+                .mapNotNull { it.title.trackingId }.filter { it > 0 }.distinct().take(50).toList()
+            if (ids.isEmpty()) null else "$field(ids: \"${ids.joinToString(",")}\", limit: ${ids.size}) { id personRoles { rolesEn rolesRu person { name } } }"
+        }
+        if (fields.isEmpty()) return@withContext emptyMap()
+        val body = JSONObject().put("query", fields.joinToString(" ", "{ ", " }")).toString()
+        val request = Request.Builder().url("https://shikimori.io/api/graphql")
+            .post(body.toRequestBody("application/json".toMediaType())).header("User-Agent", "Amuratsu (github.com/amurapan/amuratsu)").build()
+        val result = http.newCall(request).await().use { if (!it.isSuccessful) return@withContext emptyMap()
+            JSONObject(it.body.string()).optJSONObject("data") } ?: return@withContext emptyMap()
+        buildMap {
+            for ((field, anime) in listOf("animes" to true, "mangas" to false)) {
+                val list = result.optJSONArray(field) ?: continue
+                val priority = if (anime) listOf("Director", "Original Creator") else listOf("Story & Art", "Story", "Original Creator", "Art")
+                for (i in 0 until list.length()) {
+                    val work = list.optJSONObject(i) ?: continue
+                    val staff = work.optJSONArray("personRoles") ?: continue
+                    val credits = buildList<Pair<Int, String>> {
+                        for (j in 0 until staff.length()) {
+                            val item = staff.optJSONObject(j) ?: continue
+                            val name = item.optJSONObject("person")?.text("name").orEmpty()
+                            val roles = item.optJSONArray("rolesEn") ?: continue
+                            val rank = (0 until roles.length()).map { priority.indexOf(roles.optString(it)) }
+                                .filter { it >= 0 }.minOrNull() ?: continue
+                            if (name.isNotBlank()) add(rank to name)
+                        }
+                    }
+                    val rank = credits.minOfOrNull { it.first } ?: continue
+                    put(anime to work.optLong("id"), credits.filter { it.first == rank }.map { it.second }.distinct().take(3).joinToString(", "))
+                }
+            }
+        }
     }
 
     internal suspend fun fanfiction(filter: FanfictionFilter) = withContext(Dispatchers.IO) {
@@ -155,6 +245,7 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
                     DiscoveryFormat.BOOKS -> DiscoveryTitle(format, item.text("title"),
                         credit = item.optJSONArray("authors")?.optJSONObject(0)?.text("name").orEmpty(),
                         cover = item.optJSONObject("formats")?.text("image/jpeg"),
+                        isAudiobook = item.text("media_type").equals("Sound", ignoreCase = true),
                         textLanguages = item.optJSONArray("languages")?.let { langs -> List(langs.length()) { langs.optString(it) } }.orEmpty(),
                         url = "https://www.gutenberg.org/ebooks/${item.getInt("id")}",
                     )

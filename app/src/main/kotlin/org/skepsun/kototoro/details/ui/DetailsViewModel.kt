@@ -1468,18 +1468,7 @@ class DetailsViewModel @Inject constructor(
     internal suspend fun checkCatalogChapter(chapter: ContentChapter): String =
         chapterTester.checkChapter(chapter).message
 
-    internal suspend fun catalogExcerpt(chapter: ContentChapter): String? = withContext(Dispatchers.IO) {
-        kotlinx.coroutines.withTimeoutOrNull(12_000L) {
-            runCatchingCancellable {
-                val html = mangaRepositoryFactory.create(chapter.source).getChapterContent(chapter)?.html.orEmpty()
-                if (html.isBlank()) return@runCatchingCancellable null
-                val document = org.jsoup.Jsoup.parseBodyFragment(html.take(512_000))
-                document.select("script, style, nav, header, footer").remove()
-                document.select("p").map { it.text().trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
-                    .ifBlank { document.body().text() }.take(800).trim().takeIf(String::isNotEmpty)
-            }.getOrNull()
-        }
-    }
+    internal suspend fun catalogExcerpt(chapter: ContentChapter) = popularCatalogSources.excerpt(chapter)
 
     internal fun preferCatalogSourceForFormat(name: String) {
         val type = currentTrackingMetadataDetails()?.contentType ?: return

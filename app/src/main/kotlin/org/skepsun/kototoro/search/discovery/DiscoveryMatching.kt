@@ -40,3 +40,11 @@ internal fun DiscoveryTitle.searchRank(key: String): Int {
         else -> 5
     }
 }
+
+internal fun DiscoveryTitle.editionGroup(): String {
+    if (format == DiscoveryFormat.BOOKS && credit.isNotBlank() &&
+        url?.substringBeforeLast('/') == "https://www.gutenberg.org/ebooks") {
+        return "gutenberg/${name.discoveryKey()}/${credit.discoveryKey()}"
+    }
+    return "${format.name}/${url ?: name}"
+}

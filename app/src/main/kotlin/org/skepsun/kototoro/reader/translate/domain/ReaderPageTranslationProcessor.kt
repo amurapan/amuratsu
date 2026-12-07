@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.translate.domain
 
+import org.skepsun.kototoro.reader.translate.data.quotePageKey
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.BitmapFactory
@@ -333,7 +334,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     }
                 }
                 runCatching {
-                    processImpl(page.id, localUri, renderCacheKey, sourceLang, targetLang)
+                    processImpl(page, localUri, renderCacheKey, sourceLang, targetLang)
                 }.onFailure {
                     Log.d(LOG_TAG, "process debug: pipeline failed page=${page.id} err=${it.javaClass.simpleName}: ${it.message.orEmpty()}")
                     it.printStackTraceDebug()
@@ -514,7 +515,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                     loggingPageId.asContextElement(work.page.id) +
                         automaticRecognizerLanguage.asContextElement(normalizedAutoRecognizerLanguage),
                 ) {
-                    analyzeChapterPage(work.page.id, work.localUri, work.sourceLang, targetLang)
+                    analyzeChapterPage(work.page, work.localUri, work.sourceLang, targetLang)
                 }
             }
             if (work.bubbleInputs.isEmpty()) {
@@ -607,11 +608,12 @@ class ReaderPageTranslationProcessor @Inject constructor(
     }
 
     private suspend fun analyzeChapterPage(
-        pageId: Long,
+        page: ContentPage,
         localUri: Uri,
         sourceLang: String,
         targetLang: String,
     ): List<BubbleInput> {
+        val pageId = page.id
         val sourceBitmap = runInterruptible(Dispatchers.IO) {
             BitmapDecoderCompat.decode(localUri.toFile())
         }
@@ -630,6 +632,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 pageId = pageId,
                 bitmap = bitmap,
             )
+            recordRecognizedPage(page, ocrPipeline)
             appendPageLog(pageId, "metric.ocr.total_ms=${SystemClock.elapsedRealtime() - ocrStartMs}")
             appendPageLog(pageId, "metric.ocr.blocks=${ocrPipeline.pageTextBlocks.size}")
             ocrPipeline.failCode?.let { appendPageLog(pageId, "fail_code=$it") }
@@ -710,12 +713,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
 
     @WorkerThread
     private suspend fun processImpl(
-        pageId: Long,
+        page: ContentPage,
         sourceUri: Uri,
         renderCacheKey: String,
         sourceLang: String,
         targetLang: String,
     ): Uri {
+        val pageId = page.id
         val totalStartMs = SystemClock.elapsedRealtime()
         var ocrCacheHit = false
         var ocrDurationMs = -1L
@@ -790,6 +794,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 pageId = pageId,
                 bitmap = bitmap,
             )
+            recordRecognizedPage(page, ocrPipeline)
             ocrCacheHit = ocrPipeline.pageOcr?.cacheHit ?: false
             ocrDurationMs = ocrPipeline.pageOcr?.durationMs ?: 0L
             ocrBlocks = ocrPipeline.pageTextBlocks.size
@@ -870,6 +875,13 @@ class ReaderPageTranslationProcessor @Inject constructor(
         renderedSourceMap.put(renderedUri.toString(), sourceUri.toString())
     }
 
+    private fun recordRecognizedPage(page: ContentPage, result: OcrPipelineResult) {
+        if (settings.isIncognitoModeEnabled) return
+        val text = result.pageTextBlocks.joinToString("\n") { it.text }
+            .ifBlank { result.textFragments.joinToString("\n") { it.text } }
+        runCatching { quotes.recognize(page.quotePageKey(), text) }
+    }
+
     private suspend fun loadPageTextWithCache(sourceUri: Uri, sourceLang: String, pageId: Long): PageOcrLoadResult {
         val startMs = SystemClock.elapsedRealtime()
         val ocrCacheKey = buildOcrCacheKey(sourceUri.toString(), sourceLang)
@@ -878,7 +890,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
             log { "ocr cache hit" }
             val textBlocks = deserializeOcrBlocks(cached)
             log { "ocr done blocks=${textBlocks.size}" }
-            if (!settings.isIncognitoModeEnabled) runCatching { quotes.recognize(pageId, textBlocks.joinToString("\n") { it.text }) }
             return PageOcrLoadResult(
                 textBlocks = textBlocks,
                 cacheHit = true,
@@ -889,7 +900,6 @@ class ReaderPageTranslationProcessor @Inject constructor(
         val textBlocks = outcome.blocks
         if (textBlocks.isNotEmpty()) {
             textCache[ocrCacheKey] = serializeOcrBlocks(textBlocks)
-            if (!settings.isIncognitoModeEnabled) runCatching { quotes.recognize(pageId, textBlocks.joinToString("\n") { it.text }) }
         }
         log { "ocr done blocks=${textBlocks.size}" }
         return PageOcrLoadResult(

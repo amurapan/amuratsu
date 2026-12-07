@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.search.ui.compose
 
+import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.discovery.libraryContent
 import android.content.ClipData
 import android.content.ClipboardManager
@@ -44,7 +45,7 @@ internal fun DiscoveryTitleRow(
         Row(Modifier.fillMaxWidth().padding(8.dp), verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(12.dp)) {
             Box(Modifier.size(46.dp, 60.dp).clip(RoundedCornerShape(9.dp))) {
-                Image(painterResource(title.format.art), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                coil3.compose.AsyncImage(title.format.art, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 if (!title.cover.isNullOrBlank()) AsyncImage(title.cover, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
             }
             Column(Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(3.dp)) {
@@ -70,6 +71,7 @@ internal fun DiscoveryTitleRow(
 internal fun DiscoveryTitleSheet(
     item: DiscoveryTitle, router: AppRouter, onDismiss: () -> Unit,
     onFind: (String, DiscoveryFormat) -> Unit, onShuffle: (() -> Unit)? = null,
+    bookEditions: List<DiscoveryTitle> = emptyList(), onEditionSelected: ((DiscoveryTitle) -> Unit)? = null,
 ) {
     val russian = isDiscoveryRussian()
     val context = LocalContext.current
@@ -95,6 +97,35 @@ internal fun DiscoveryTitleSheet(
         }
         return
     }
+    var releases by remember(item) { mutableStateOf(false) }
+    if (releases) {
+        val model: SearchHomeViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+        var attempt by remember(item) { mutableIntStateOf(0) }
+        val result by key(item, attempt) { produceState<Result<org.skepsun.kototoro.home.data.PopularCatalogSources.Resolution>?>(null) {
+            value = runCatchingCancellable { model.releaseSources.resolve(item) }
+        } }
+        val resolution = result?.getOrNull()
+        if (!resolution?.matches.isNullOrEmpty()) {
+            org.skepsun.kototoro.details.ui.compose.CatalogCoverageDialog(resolution!!.matches,
+                { model.chapterTester.checkChapter(it).message }, model.releaseSources::excerpt,
+                { name -> model.releaseSources.setFormatPreference(item.format, name) },
+                onOpen = { work, chapter ->
+                    releases = false
+                    onDismiss()
+                    router.openReader(work, state = org.skepsun.kototoro.reader.ui.ReaderState(chapter.id, 0, 0))
+                }, onDismiss = { releases = false })
+        } else AlertDialog(onDismissRequest = { releases = false }, title = { Text(item.title(russian)) },
+            text = {
+                if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
+                else Text(stringResource(when {
+                    result?.isFailure == true -> R.string.error_occurred
+                    resolution?.hasSources == true -> R.string.popular_catalog_sources_empty
+                    else -> R.string.popular_catalog_no_sources
+                }))
+            }, confirmButton = { if (result != null) TextButton({ attempt++ }) { Text(stringResource(R.string.retry)) } },
+            dismissButton = { TextButton({ releases = false }) { Text(stringResource(R.string.close)) } })
+        return
+    }
     var editions by remember(item) { mutableStateOf(false) }
     if (editions) {
         AdaptationsDialog(item, androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel(), router, onFind) { editions = false }
@@ -113,6 +144,24 @@ internal fun DiscoveryTitleSheet(
             if (item.alternate.isNotBlank() && item.alternate != item.name) Text(if (russian) item.name else item.alternate,
                 color = MaterialTheme.colorScheme.onSurfaceVariant)
             if (item.credit.isNotBlank()) Text(item.credit, style = MaterialTheme.typography.bodyMedium)
+            if (bookEditions.size > 1 && onEditionSelected != null) {
+                var choosing by remember { mutableStateOf(false) }
+                Box {
+                    TextButton({ choosing = true }) { Text(stringResource(R.string.catalog_book_editions, bookEditions.size)) }
+                    DropdownMenu(choosing, { choosing = false }) {
+                        val locale = LocalConfiguration.current.locales[0]
+                        bookEditions.forEach { candidate ->
+                            val id = candidate.url.orEmpty().substringAfterLast('/')
+                            val languages = candidate.textLanguages.joinToString(", ") { tag ->
+                                java.util.Locale.forLanguageTag(tag).getDisplayLanguage(locale)
+                            }
+                            val medium = if (candidate.isAudiobook) stringResource(R.string.catalog_audio_edition) else ""
+                            DropdownMenuItem(text = { Text(listOf("Gutenberg #$id", medium, languages).filter(String::isNotBlank).joinToString(" · ")) },
+                                onClick = { choosing = false; onEditionSelected(candidate) }, enabled = candidate != item)
+                        }
+                    }
+                }
+            }
             item.trackingId?.let { id ->
                 TextButton({ editions = true }) { Text(stringResource(R.string.discovery_adaptations)) }
                 OutlinedButton(onClick = {
@@ -121,7 +170,10 @@ internal fun DiscoveryTitleSheet(
                         id, item.url, popularCatalog = true)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.details)) }
             }
-            Button(onClick = { onFind(item.title(russian), item.format) }, modifier = Modifier.fillMaxWidth()) {
+            Button(onClick = { releases = true }, modifier = Modifier.fillMaxWidth()) {
+                Text(stringResource(R.string.catalog_releases_for_title))
+            }
+            TextButton(onClick = { onFind(item.title(russian), item.format) }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.discovery_source_search))
             }
             OutlinedButton(onClick = { router.showFavoriteDialog(item.libraryContent()) }, modifier = Modifier.fillMaxWidth()) {

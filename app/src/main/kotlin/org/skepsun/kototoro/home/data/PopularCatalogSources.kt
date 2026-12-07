@@ -1,5 +1,9 @@
 package org.skepsun.kototoro.home.data
 
+import org.skepsun.kototoro.core.video.CinemaKind
+import org.skepsun.kototoro.search.discovery.DiscoveryFormat
+import org.skepsun.kototoro.search.discovery.DiscoveryTitle
+import org.skepsun.kototoro.search.discovery.libraryContent
 import android.content.Context
 import androidx.room.withTransaction
 import dagger.hilt.android.qualifiers.ApplicationContext
@@ -49,19 +53,44 @@ class PopularCatalogSources @Inject constructor(
 
     internal data class Resolution(val matches: List<Content> = emptyList(), val hasSources: Boolean = false)
 
-    internal suspend fun resolve(details: TrackingSiteItemDetails): Resolution = withContext(Dispatchers.IO) {
-        val type = details.contentType ?: return@withContext Resolution()
+    internal suspend fun resolve(details: TrackingSiteItemDetails): Resolution {
+        val type = details.contentType ?: return Resolution()
+        val id = org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem(
+            details.service.id.toString(), details.remoteId, details.url, true,
+        ).catalogLibraryId()
+        return resolve(type, listOfNotNull(details.title, details.altTitle), details.year, details.remoteId,
+            id, preferredSource(details), type.name, null, false)
+    }
+
+    internal suspend fun resolve(title: DiscoveryTitle): Resolution {
+        val content = title.libraryContent()
+        val format = title.format
+        val cinema = when (format) {
+            DiscoveryFormat.MOVIES -> CinemaKind.MOVIE
+            DiscoveryFormat.SERIES -> CinemaKind.SERIES
+            else -> null
+        }
+        val year = Regex("(?<![0-9])(?:19|20)[0-9]{2}(?![0-9])").find(title.credit)?.value?.toIntOrNull()
+        val names = listOf(title.name, title.alternate).flatMap { name ->
+            if (cinema == null) listOf(name) else listOf(name, name.replace(Regex("\\s*\\([^)]*\\)\\s*$"), ""))
+        }
+        return resolve(content.source.getContentType(), names, year, title.trackingId, content.id, null,
+            format.name, cinema, true)
+    }
+
+    private suspend fun resolve(type: ContentType, titles: List<String>, year: Int?, remoteId: Long?, shelfId: Long?,
+        preferred: String?, formatKey: String, cinema: CinemaKind?, includeStarter: Boolean): Resolution = withContext(Dispatchers.IO) {
         val anime = type == ContentType.VIDEO
-        val knownTitles = listOfNotNull(details.title, details.altTitle).map(String::trim)
-            .filter(String::isNotEmpty).distinct()
+        val knownTitles = titles.map(String::trim).filter(String::isNotEmpty).distinct()
         if (knownTitles.isEmpty()) return@withContext Resolution()
         val health = availability.observeHealth().first()
-        val preferred = preferredSource(details)
-        val formatPreferred = preferences.getString("format:${type.name}", null)
+        val formatPreferred = preferences.getString("format:$formatKey", null) ?: preferences.getString("format:${type.name}", null)
         val locale = Locale.getDefault().language
         val eligible = sources.getEnabledSources().asSequence()
-            .filter { source -> !source.isNsfw() && source !is StarterSource }
+            .filter { source -> !source.isNsfw() && (source !is StarterSource || includeStarter) }
             .filter { source ->
+                if (cinema != null && !source.name.startsWith("CLOUDSTREAM_") && source !is StarterSource) return@filter false
+                if (source is StarterSource && cinema != CinemaKind.fromSourceData(source.name, null)) return@filter false
                 val sourceType = source.getContentType()
                 if (anime) sourceType == ContentType.VIDEO else if (type == ContentType.NOVEL) sourceType == ContentType.NOVEL else sourceType in setOf(
                     ContentType.MANGA, ContentType.MANHUA, ContentType.MANHWA, ContentType.ONE_SHOT,
@@ -84,10 +113,10 @@ class PopularCatalogSources @Inject constructor(
                     async {
                         withTimeoutOrNull(8_000) {
                             runCatchingCancellable {
-                                if (source == AniLibertySource) {
-                                    aniLiberty.findRelease(details.remoteId, knownTitles)
+                                if (source == AniLibertySource && remoteId != null) {
+                                    aniLiberty.findRelease(remoteId, knownTitles)
                                 } else {
-                                    findMatch(factory.create(source), knownTitles, details.year, details.remoteId)
+                                    findMatch(factory.create(source), knownTitles, year, remoteId, cinema)
                                 }
                             }.getOrNull()
                         }
@@ -97,11 +126,25 @@ class PopularCatalogSources @Inject constructor(
             if (matches.size >= 5) break
         }
         val chosen = matches.take(5)
-        val id = org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem(
-            details.service.id.toString(), details.remoteId, details.url, true,
-        ).catalogLibraryId()
-        if (id != null && anime) chosen.forEach { observedTracks.rememberSource(id, it.id) }
+        if (shelfId != null && anime) chosen.forEach { observedTracks.rememberSource(shelfId, it.id) }
         Resolution(chosen, eligible.isNotEmpty())
+    }
+
+    internal fun setFormatPreference(format: DiscoveryFormat, source: String) {
+        preferences.edit().putString("format:${format.name}", source).apply()
+    }
+
+    internal suspend fun excerpt(chapter: org.skepsun.kototoro.parsers.model.ContentChapter): String? = withContext(Dispatchers.IO) {
+        kotlinx.coroutines.withTimeoutOrNull(12_000L) {
+            runCatchingCancellable {
+                val html = factory.create(chapter.source).getChapterContent(chapter)?.html.orEmpty()
+                if (html.isBlank()) return@runCatchingCancellable null
+                val document = org.jsoup.Jsoup.parseBodyFragment(html.take(512_000))
+                document.select("script, style, nav, header, footer").remove()
+                document.select("p").map { it.text().trim() }.filter { it.isNotEmpty() }.joinToString("\n\n")
+                    .ifBlank { document.body().text() }.take(800).trim().takeIf(String::isNotEmpty)
+            }.getOrNull()
+        }
     }
 
     fun preferredSource(details: TrackingSiteItemDetails): String? =
@@ -157,7 +200,7 @@ class PopularCatalogSources @Inject constructor(
     private fun preferenceKey(details: TrackingSiteItemDetails) =
         "${details.service.id}:${details.contentType}:${details.remoteId}"
 
-    private suspend fun findMatch(repository: ContentRepository, titles: List<String>, year: Int?, remoteId: Long): Content? {
+    private suspend fun findMatch(repository: ContentRepository, titles: List<String>, year: Int?, remoteId: Long?, cinema: CinemaKind?): Content? {
         if (!repository.filterCapabilities.isSearchSupported) return null
         val titleKeys = titles.mapTo(HashSet(), ::normalizeStrictTitleKey).filterTo(HashSet(), String::isNotEmpty)
         val matches = linkedMapOf<Long, Content>()
@@ -167,7 +210,7 @@ class PopularCatalogSources @Inject constructor(
             val results = runCatchingCancellable { repository.getList(0, null, ContentListFilter(query = title)) }
                 .getOrDefault(emptyList())
             for (result in results) {
-                if (result.cinemaKind() != null) continue
+                if (result.cinemaKind() != cinema) continue
                 if (hasReleaseYear && year != null && result.sourceData?.toIntOrNull() != year) continue
                 if ((result.altTitles + result.title).any { normalizeStrictTitleKey(it) in titleKeys }) {
                     matches[result.id] = result
@@ -175,9 +218,22 @@ class PopularCatalogSources @Inject constructor(
             }
             if (hasReleaseYear && year != null && matches.isNotEmpty()) break
         }
-        val linkedManga = if (repository.source == MangaDexSource) {
+        val linkedManga = if (remoteId != null && repository.source == MangaDexSource) {
             matches.values.singleOrNull { it.sourceData?.toLongOrNull() == remoteId }
         } else null
+        if (cinema != null && year != null) {
+            if (matches.size > 4) return null
+            val details = matches.values.mapNotNull { candidate ->
+                runCatchingCancellable { repository.getDetails(candidate) }.getOrNull()?.takeIf { !it.chapters.isNullOrEmpty() }
+            }
+            val dated = details.map { work ->
+                work to org.skepsun.kototoro.cloudstream.runtime.CloudstreamMetadataCodec.decodeContent(work.sourceData)?.year
+            }
+            val exact = dated.filter { it.second == year }
+            // Two editions with indistinguishable dates stay unresolved.
+            return if (exact.isNotEmpty()) exact.singleOrNull()?.first
+                else dated.singleOrNull()?.takeIf { it.second == null && matches.size == 1 }?.first
+        }
         val match = linkedManga ?: matches.values.singleOrNull() ?: return null
         return repository.getDetails(match).takeIf { !it.chapters.isNullOrEmpty() }
     }

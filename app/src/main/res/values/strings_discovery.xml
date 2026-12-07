@@ -190,4 +190,10 @@
     <string name="shelf_pick_art">Choose shelf covers</string>
     <string name="shelf_art_count">Selected %1$d of 4. Clear the selection for automatic artwork.</string>
     <string name="library_notes_scenes">Quotes, pages and scenes</string>
+    <string name="catalog_releases_for_title">Available chapters and episodes</string>
+    <string name="catalog_follow_sequels">Include further prequels and sequels</string>
+    <string name="webtoon_navigator">Previously seen pages</string>
+    <string name="catalog_try_spelling">Search for “%1$s”?</string>
+    <string name="catalog_book_editions">Editions (%1$d)</string>
+    <string name="catalog_audio_edition">Audiobook</string>
 </resources>

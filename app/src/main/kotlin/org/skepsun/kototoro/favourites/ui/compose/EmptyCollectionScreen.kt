@@ -23,7 +23,7 @@ internal fun EmptyCollectionScreen(contentPadding: PaddingValues, onBrowse: () -
                 verticalArrangement = Arrangement.spacedBy(16.dp)) {
                 DiscoveryArtCard(stringResource(R.string.discovery_library_title), onBrowse,
                     Modifier.fillMaxWidth().height(156.dp)) {
-                    Image(painterResource(R.drawable.discover_books), null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
+                    coil3.compose.AsyncImage(R.drawable.discover_books, null, Modifier.matchParentSize(), contentScale = ContentScale.Crop)
                 }
                 Text(stringResource(R.string.discovery_library_body), style = MaterialTheme.typography.bodyLarge,
                     color = MaterialTheme.colorScheme.onSurfaceVariant)

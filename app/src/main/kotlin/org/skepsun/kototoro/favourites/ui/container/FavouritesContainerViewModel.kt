@@ -267,11 +267,16 @@ class FavouritesContainerViewModel @Inject constructor(
 
     // The phone overview exposes its own shelf and search controls. Its list cannot inherit
     // a hidden Downloaded chip, text query or group tab from the classic library screen.
+    internal val overviewAllCategories = favouritesRepository.observeCategories().withErrorHandling()
+        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), emptyList())
+
     internal val overviewState = combine(
         favouriteLibrarySnapshotStore.observe(),
-        combineLibraryDerivationParams().map {
-            it.copy(groupTab = BrowseGroupTab.All, filters = emptySet(), sourceTags = emptySet(),
-                preset = null, query = "", spaceId = null)
+        combine(settings.observeAsFlow(AppSettings.KEY_FAVOURITES_EXCLUDE_NSFW) { isFavouritesExcludeNsfw },
+            settings.observeAsFlow(AppSettings.KEY_GLOBAL_TAG_BLACKLIST) { globalTagBlacklist },
+            allFavoritesSortOrder, overviewAllCategories) { nsfw, blacklist, order, categories ->
+            FavouriteLibraryParams(groupTab = BrowseGroupTab.All, excludeNsfw = nsfw, blacklist = blacklist,
+                defaultOrder = order, ordersByCategory = categories.associate { it.id to it.order })
         }.distinctUntilChanged(),
     ) { snapshot, params -> buildFavouriteLibraryUiState(snapshot, params, spaceContentPolicy) }
         .withErrorHandling().stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), FavouriteLibraryUiState())
@@ -433,6 +438,11 @@ class FavouritesContainerViewModel @Inject constructor(
         }?.also { prefs.edit().putString(key, it).apply() }
     }
 
+    internal suspend fun resolveOverviewContents(ids: Collection<Long>): List<Content> {
+        val rows = overviewState.value.rowsByEntityId
+        return contentResolver.resolveByDisplayMangaIds(ids.mapNotNull { rows[it]?.displayMangaId })
+    }
+
     internal suspend fun resolveSelectedContents(ids: Collection<Long>): List<Content> =
         contentResolver.resolveByDisplayMangaIds(
             ids.mapNotNullTo(ArrayList(ids.size)) { (libraryState.value.rowsByEntityId[it] ?: overviewState.value.rowsByEntityId[it])?.displayMangaId },
@@ -580,19 +590,19 @@ class FavouritesContainerViewModel @Inject constructor(
         } else {
             next
         }
-    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, FavoritesHostUiState())
+    }.stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), FavoritesHostUiState())
 
     val isCategoriesLoaded = uiState
         .map { !it.isLoading }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), false)
 
     val categories = uiState
         .map { it.categories }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, emptyList())
+        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), emptyList())
 
     val isEmpty = uiState
         .map { it.isEmpty }
-        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.Eagerly, false)
+        .stateIn(viewModelScope + Dispatchers.Default, SharingStarted.WhileSubscribed(5_000), false)
 
     private companion object {
 

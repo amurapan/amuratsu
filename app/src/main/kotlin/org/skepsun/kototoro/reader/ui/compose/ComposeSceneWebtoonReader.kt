@@ -733,7 +733,7 @@ fun ComposeSceneWebtoonReader(
     // window — never the per-frame scroll offset — and offers previous/next page (plus
     // chapter, where supported) custom actions reusing [navigateToPagePosition] and
     // [onPullChapter]. The first/last page simply does not offer the impossible action.
-    val settledPages = remember(lastReportedPages) {
+    val settledPages = remember(lastReportedPages, pages) {
         lastReportedPages?.let { (lowerKey, upperKey, _) ->
             val lowerIndex = pages.indexOfFirst { it.readerKey == lowerKey }
             val upperIndex = pages.indexOfFirst { it.readerKey == upperKey }
@@ -741,13 +741,8 @@ fun ComposeSceneWebtoonReader(
         }
     }
 
-    fun settledLowerIndex(): Int = lastReportedPages?.first?.let { key ->
-        pages.indexOfFirst { it.readerKey == key }
-    } ?: -1
-
-    fun settledUpperIndex(): Int = lastReportedPages?.second?.let { key ->
-        pages.indexOfFirst { it.readerKey == key }
-    } ?: -1
+    fun settledLowerIndex() = settledPages?.lowerIndex ?: -1
+    fun settledUpperIndex() = settledPages?.upperIndex ?: -1
 
     val viewportActions = SceneReaderViewportActions(
         canPreviousPage = settledLowerIndex() > 0,

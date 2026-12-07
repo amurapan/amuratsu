@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui
 
+import org.skepsun.kototoro.reader.translate.data.quotePageKey
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -918,8 +919,8 @@ class ReaderViewModel @Inject constructor(
             }
             selectedPage?.let { page ->
                 if (isIncognitoMode.value == false) getContentOrNull()?.let { work ->
-                    runCatching { quotes.visible(page.id, work.id, page.chapterId, page.index) }
-                } else quotes.forget(page.id)
+                    runCatching { quotes.visible(page.toContentPage().quotePageKey(), work.id, page.chapterId, page.index) }
+                } else quotes.forget(page.toContentPage().quotePageKey())
                 readingState.update { cs ->
                     cs?.copy(chapterId = page.chapterId, page = page.index)
                 }
