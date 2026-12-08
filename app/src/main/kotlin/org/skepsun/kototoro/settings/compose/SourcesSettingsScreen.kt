@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.BuildConfig
+import org.skepsun.kototoro.core.ui.settings.SettingsSwitchRow
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.asPaddingValues
@@ -48,6 +50,7 @@ data class SourcesSettingsUiState(
     val isTagsWarningsEnabled: Boolean,
     val isMirrorSwitchingEnabled: Boolean,
     val isHandleLinksEnabled: Boolean,
+    val externalCodeDownloadsAllowed: Boolean,
     val extensionInstallBehaviors: List<ExtensionInstallBehaviorItem>,
 )
 
@@ -87,6 +90,7 @@ fun SourcesSettingsScreen(
     onTagsWarningsEnabledChange: (Boolean) -> Unit,
     onMirrorSwitchingChange: (Boolean) -> Unit,
     onHandleLinksEnabledChange: (Boolean) -> Unit,
+    onExternalCodeDownloadsAllowedChange: (Boolean) -> Unit,
     onExtensionInstallPolicyChange: (String, ExtensionInstallPolicy) -> Unit,
     onBatchSetExtensionInstallPolicy: (ExtensionInstallPolicy) -> Unit,
     onReorderSourcesClick: () -> Unit = {},
@@ -142,6 +146,17 @@ fun SourcesSettingsScreen(
                 installBehaviorSummary = extensionInstallBehaviorSummary,
                 onInstallBehaviorClick = { isExtensionInstallSheetVisible = true },
                 jarPriorityEditor = jarPriorityEditor,
+                beforeSettings = {
+                    if (BuildConfig.FDROID_BUILD) {
+                        SettingsSwitchRow(
+                            title = stringResource(R.string.fdroid_extension_consent_title),
+                            summary = stringResource(R.string.fdroid_extension_consent_summary),
+                            checked = state.externalCodeDownloadsAllowed,
+                            enabled = true,
+                            onCheckedChange = onExternalCodeDownloadsAllowedChange,
+                        )
+                    }
+                },
                 modifier = Modifier.fillMaxWidth(),
                 title = remoteSourcesTitle,
                 installIcon = painterResource(R.drawable.ic_extension),

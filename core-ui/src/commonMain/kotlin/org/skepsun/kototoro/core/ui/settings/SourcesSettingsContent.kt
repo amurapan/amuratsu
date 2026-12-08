@@ -241,12 +241,14 @@ fun ExtensionSettingsContent(
     enabled: Boolean = true,
     brokenIcon: Painter? = null,
     installIcon: Painter? = null,
+    beforeSettings: @Composable () -> Unit = {},
     contentPadding: PaddingValues = PaddingValues(0.dp),
 ) {
     Column(
         modifier.fillMaxWidth().verticalScroll(rememberScrollState()).padding(contentPadding)
             .testTag("extension-settings-content"),
     ) {
+        beforeSettings()
         ExtensionSettingsGroup(
             title = title,
             showBrokenSources = showBrokenSources,

@@ -46,10 +46,6 @@ import org.skepsun.kototoro.reader.translate.data.OnnxModelCategory
 import org.skepsun.kototoro.reader.translate.data.OnnxOfficialModelCatalog
 import org.skepsun.kototoro.parsers.model.ContentPage
 import org.skepsun.kototoro.reader.translate.data.ReaderTranslationTextCache
-import com.google.mlkit.nl.translate.TranslateLanguage
-import com.google.mlkit.nl.translate.Translation
-import com.google.mlkit.nl.translate.TranslatorOptions
-import org.skepsun.kototoro.core.util.ext.awaitCancellable
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.async
 import kotlinx.coroutines.asContextElement
@@ -82,7 +78,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
     private val textCache: ReaderTranslationTextCache,
     @ContentHttpClient
     private val okHttpClient: OkHttpClient,
-    private val mlKitOcrEngine: MlKitReaderOcrEngine,
+    private val basicOcrEngine: BasicOcrEngine,
     private val paddleOcrEngine: PaddleReaderOcrEngine,
     private val comicTextDetectorOnnx: ComicTextDetectorOnnx,
     private val defaultDbNetTextDetector: DefaultDbNetTextDetector,
@@ -1106,7 +1102,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
         request: OcrRequest,
     ): List<OcrTextBlock> {
         return when (engine) {
-            ReaderOcrEngine.MLKIT -> mlKitOcrEngine.recognize(request)
+            ReaderOcrEngine.MLKIT -> basicOcrEngine.recognize(request)
             ReaderOcrEngine.PADDLE -> {
                 if (request.requestType == OcrRequestType.PAGE && request.roi == null) {
                     recognizePageTextByPipeline(request.sourceUri)
@@ -1215,7 +1211,7 @@ class ReaderPageTranslationProcessor @Inject constructor(
                 val regions = dbNetTextDetector.detect(sourceUri)
                 log { "metric.ocr.dbnet.detected_regions=${regions.size}" }
                 if (regions.isEmpty()) return emptyList()
-                val recognized = mlKitOcrEngine.recognize(sourceUri, regions)
+                val recognized = basicOcrEngine.recognize(sourceUri, regions)
                 log { "metric.ocr.dbnet_mlkit.recognized_blocks=${recognized.size}" }
                 recognized
             }

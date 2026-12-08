@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.about
 
+import org.skepsun.kototoro.BuildConfig
 import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
@@ -119,6 +120,7 @@ class AppUpdateViewModel @Inject constructor(
     }
 
     fun startDownload() {
+        if (BuildConfig.FDROID_BUILD) return
         launchLoadingJob(Dispatchers.Default) {
             val version = nextVersion.requireValue()
             val url = applyMirror(version.apkUrl).toUri()

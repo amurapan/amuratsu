@@ -71,7 +71,7 @@ import org.skepsun.kototoro.core.prefs.TriStateOption
 import org.skepsun.kototoro.core.prefs.observeAsFlow
 import org.skepsun.kototoro.core.prefs.observeAsStateFlow
 import org.skepsun.kototoro.core.ui.util.ReversibleAction
-import org.skepsun.kototoro.core.util.ext.awaitCancellable
+import org.skepsun.kototoro.reader.translate.domain.DetailsTextTranslation
 import org.skepsun.kototoro.core.util.ext.call
 import org.skepsun.kototoro.core.util.ext.computeSize
 import org.skepsun.kototoro.core.util.ext.onEachWhile
@@ -375,6 +375,7 @@ class DetailsViewModel @Inject constructor(
     private val migrateUseCase: MigrateUseCase,
     private val dataRepository: org.skepsun.kototoro.core.parser.ContentDataRepository,
     private val detailsTranslationCache: DetailsTranslationCache,
+    private val detailsTextTranslation: DetailsTextTranslation,
     private val db: org.skepsun.kototoro.core.db.MangaDatabase,
     private val trackingSiteCacheRepository: org.skepsun.kototoro.tracking.discovery.data.TrackingSiteCacheRepository,
     private val trackingSiteDiscoveryService: org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteDiscoveryService,
@@ -1947,7 +1948,7 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun refreshTranslateActionVisibility(metadataLanguage: String?) {
-        if (!settings.isDetailsTranslateButtonVisible) {
+        if (!settings.isDetailsTranslateButtonVisible || !detailsTextTranslation.isAvailable) {
             showTranslateAction.value = false
             return
         }
@@ -1967,7 +1968,7 @@ class DetailsViewModel @Inject constructor(
                 }
             }.trim()
             val detectedLanguage = if (sampleText.isNotBlank()) {
-                detectLanguageViaMlKit(sampleText)?.normalizedLanguageCode()
+                detailsTextTranslation.detectLanguage(sampleText)?.normalizedLanguageCode()
             } else {
                 null
             }
@@ -4259,13 +4260,12 @@ class DetailsViewModel @Inject constructor(
                 val targetLang = currentTargetLang()
                 val sourceLang = currentSourceLang()
 
-                // Use ML Kit for simple text translation (same as reader pipeline)
-                val translatedTitleText = translateViaMlKit(title, sourceLang, targetLang)
+                val translatedTitleText = detailsTextTranslation.translate(title, sourceLang, targetLang)
                 val nextTranslatedTitle = translatedTitleText.takeIf { it.isNotBlank() && it != title }
 
                 var nextTranslatedDescription: String? = null
                 if (description.isNotBlank()) {
-                    val translatedDescText = translateViaMlKit(description, sourceLang, targetLang)
+                    val translatedDescText = detailsTextTranslation.translate(description, sourceLang, targetLang)
                     nextTranslatedDescription = translatedDescText.takeIf { it.isNotBlank() && it != description }
                 }
 
@@ -4305,49 +4305,6 @@ class DetailsViewModel @Inject constructor(
 
     fun clearTranslationCache() {
         clearInMemoryTranslationState()
-    }
-
-    private suspend fun translateViaMlKit(text: String, sourceLang: String, targetLang: String): String {
-        val resolvedSource = if (sourceLang.trim().lowercase() == "auto") {
-            detectLanguageViaMlKit(text) ?: "en"
-        } else {
-            sourceLang
-        }
-        val mlSource = resolveMlKitLang(resolvedSource) ?: return ""
-        val mlTarget = resolveMlKitLang(targetLang) ?: return ""
-
-        val options = com.google.mlkit.nl.translate.TranslatorOptions.Builder()
-            .setSourceLanguage(mlSource)
-            .setTargetLanguage(mlTarget)
-            .build()
-        val translator = com.google.mlkit.nl.translate.Translation.getClient(options)
-        return try {
-            withTimeout(60_000) {
-                translator.downloadModelIfNeeded().awaitCancellable()
-            }
-            withTimeout(15_000) {
-                translator.translate(text).awaitCancellable()
-            }
-        } finally {
-            translator.close()
-        }
-    }
-
-    private suspend fun detectLanguageViaMlKit(text: String): String? {
-        return try {
-            val identifier = com.google.mlkit.nl.languageid.LanguageIdentification.getClient()
-            val lang = withTimeout(5_000) {
-                identifier.identifyLanguage(text).awaitCancellable()
-            }
-            if (lang == "und") null else lang
-        } catch (_: Exception) {
-            null
-        }
-    }
-
-    private fun resolveMlKitLang(lang: String): String? {
-        val normalized = lang.trim().lowercase().replace("-", "_")
-        return com.google.mlkit.nl.translate.TranslateLanguage.fromLanguageTag(normalized)
     }
 
     private fun restorePersistedTranslation(details: ContentDetails) {

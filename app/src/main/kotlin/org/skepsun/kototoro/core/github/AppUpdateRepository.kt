@@ -78,7 +78,7 @@ class AppUpdateRepository @Inject constructor(
 
     suspend fun getAvailableVersions(
         source: AppUpdateSource = defaultSource,
-    ): List<AppVersion> = fetchAvailableVersions(source)
+    ): List<AppVersion> = if (BuildConfig.FDROID_BUILD) emptyList() else fetchAvailableVersions(source)
 
     suspend fun probeUpdateSources(): Map<AppUpdateSource, AppUpdateSourceProbe> = coroutineScope {
         AppUpdateSource.entries.filter { it != AppUpdateSource.GITCODE }.map { source ->
@@ -148,6 +148,7 @@ class AppUpdateRepository @Inject constructor(
 
     @Suppress("KotlinConstantConditions")
     suspend fun isUpdateSupported(): Boolean {
+        if (BuildConfig.FDROID_BUILD) return false
         return when (BuildConfig.BUILD_TYPE) {
             BUILD_TYPE_RELEASE -> appValidator.isOriginalApp.getOrNull() == true
             BUILD_TYPE_NIGHTLY -> true

@@ -1,0 +1,13 @@
+cmake_minimum_required(VERSION 3.22.1)
+project(amuratsu_torrent LANGUAGES C CXX)
+
+set(BUILD_SHARED_LIBS OFF CACHE BOOL "" FORCE)
+set(CMAKE_POSITION_INDEPENDENT_CODE ON)
+set(CMAKE_CXX_STANDARD 20)
+set(OPENSSL_USE_STATIC_LIBS TRUE)
+find_package(OpenSSL REQUIRED)
+add_subdirectory("${LIBTORRENT_SOURCE_DIR}" libtorrent EXCLUDE_FROM_ALL)
+add_library(jlibtorrent SHARED "${JLIBTORRENT_SOURCE_DIR}/swig/libtorrent_jni.cpp")
+target_link_libraries(jlibtorrent PRIVATE torrent-rasterbar OpenSSL::SSL)
+target_compile_options(jlibtorrent PRIVATE -fno-strict-aliasing)
+target_link_options(jlibtorrent PRIVATE "-Wl,-z,max-page-size=16384")

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.core.prefs
 
+import org.skepsun.kototoro.BuildConfig
 import android.content.Context
 import android.content.SharedPreferences
 import android.app.ActivityManager
@@ -896,6 +897,14 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         } else {
             prefs.edit { putString(KEY_GITHUB_MIRROR_SYNC_URL, value) }
         }
+
+    var externalCodeDownloadsAllowed: Boolean
+        get() = !BuildConfig.FDROID_BUILD || prefs.getBoolean(KEY_EXTERNAL_CODE_DOWNLOADS, false)
+        set(value) = prefs.edit { putBoolean(KEY_EXTERNAL_CODE_DOWNLOADS, value) }
+
+    fun requireExternalCodeConsent() {
+        check(externalCodeDownloadsAllowed) { context.getString(R.string.fdroid_extension_consent_required) }
+    }
 
     var appUpdateSource: AppUpdateSource?
         get() = AppUpdateSource.fromValue(prefs.getString(KEY_APP_UPDATE_SOURCE, null))
@@ -1925,7 +1934,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         set(value) = prefs.edit { putString(KEY_READER_TRANSLATION_TARGET_LANG, value) }
 
     var readerTranslationOcrMode: ReaderOcrMode
-        get() = prefs.getEnumValue(
+        get() = if (!BuildConfig.GOOGLE_SERVICES_AVAILABLE) ReaderOcrMode.ADVANCED else prefs.getEnumValue(
             KEY_READER_TRANSLATION_OCR_MODE,
             if (prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, null).isNullOrBlank() ||
                 prefs.getString(KEY_READER_TRANSLATION_PADDLE_DET_MODEL_ID, null) == "MLKIT"
@@ -3439,6 +3448,7 @@ class AppSettings @Inject constructor(@ApplicationContext private val context: C
         const val KEY_CONTENT_LANGUAGES = "content_languages"
         const val KEY_EXTENSION_LANGUAGES = "extension_languages"
         const val KEY_STRICT_EXTENSION_LANGUAGE_FILTER = "strict_extension_language_filter"
+        const val KEY_EXTERNAL_CODE_DOWNLOADS = "fdroid_external_code_downloads"
         const val KEY_EXTENSION_INSTALL_POLICIES = "extension_install_policies"
         const val KEY_LOCAL_APK_HOT_RELOAD = "local_apk_hot_reload"
         const val KEY_GITHUB_MIRROR = "github_mirror"

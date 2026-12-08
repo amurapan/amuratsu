@@ -19,7 +19,7 @@ java {
 	targetCompatibility = JavaVersion.VERSION_11
 }
 
-def cloudstreamLibrary = rootProject.file('app/libs/cloudstream3-library-jvm-1.0.1.jar')
+def cloudstreamLibrary = rootProject.ext.cloudstreamInput
 
 dependencies {
 	compileOnly files(cloudstreamLibrary)

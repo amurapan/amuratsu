@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.core.parser.tvbox
 
+import org.skepsun.kototoro.core.prefs.AppSettings
 import android.content.Context
 import android.net.Uri
 import android.util.Log
@@ -415,6 +416,7 @@ internal class TVBoxJarSpiderRuntime(
     }
 
     private suspend fun downloadJar(spec: JarSpec, destination: File) {
+        AppSettings(context).requireExternalCodeConsent()
         val response = httpClient.get(spec.url, buildHeadersForUrl(spec.url, emptyMap()), source)
         try {
             if (!response.isSuccessful) {

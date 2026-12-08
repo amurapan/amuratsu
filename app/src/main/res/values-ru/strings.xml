@@ -4152,4 +4152,8 @@
     <string name="quick_source_setup_repository">Выбери формат и подключи каталог.</string>
     <string name="quick_source_setup_packages">Выбрать расширение</string>
     <string name="quick_source_setup_install">Выбери язык, затем установи и включи расширение.</string>
+    <string name="foss_sync_options">Для входа в Google Диск нужны сервисы Google Play. В разделе резервного копирования доступен WebDAV.</string>
+    <string name="fdroid_extension_consent_title">Разрешить сторонние расширения</string>
+    <string name="fdroid_extension_consent_summary">Пакеты и скрипты расширений исполняют код их авторов. F-Droid этот код не проверяет. Встроенные источники работают и при выключенном переключателе.</string>
+    <string name="fdroid_extension_consent_required">Чтобы скачать расширение, откройте настройки расширений и разрешите сторонние расширения.</string>
 </resources>

@@ -32,14 +32,21 @@ composeCompiler {
 	stabilityConfigurationFiles.add(layout.projectDirectory.file('compose-stability.conf'))
 }
 
+def fossBuild = rootProject.ext.amuratsuFoss
+def fossRoot = rootProject.ext.amuratsuFossRoot
 def allAbiFilters = ['arm64-v8a', 'armeabi-v7a', 'x86_64', 'x86']
 def requestedTaskNames = gradle.startParameter.taskNames.collect { it.toLowerCase(Locale.ROOT) }
 def singleAbiBuild = !requestedTaskNames.isEmpty() &&
 	requestedTaskNames.any { it.contains('debug') || it.contains('preview') } &&
 	requestedTaskNames.every { !it.contains('release') && !it.contains('nightly') }
-def activeAbiFilters = singleAbiBuild ? ['arm64-v8a'] : allAbiFilters
+def fossAbi = providers.gradleProperty('amuratsuFossAbi').orNull
+if (fossAbi && (!fossBuild || !allAbiFilters.contains(fossAbi))) {
+    throw new GradleException("Unsupported F-Droid ABI: ${fossAbi}")
+}
+def activeAbiFilters = fossAbi ? [fossAbi] : (singleAbiBuild ? ['arm64-v8a'] : allAbiFilters)
 
 android {
+	if (fossBuild) ndkVersion "28.2.13676358"
 	// Phase B: Compose 1.12 requires compileSdk 37; targetSdk stays 36
 	// (Android 17 orientation-lock behavior rework is tracked in Phase E).
 	// Compose ui 1.13 (BlurRadiusSpec, immersive edge blur) further requires the 37.1 minor SDK.
@@ -63,7 +70,12 @@ android {
 	}
 
 	defaultConfig {
+		buildConfigField 'boolean', 'GOOGLE_SERVICES_AVAILABLE', (!fossBuild).toString()
+		buildConfigField 'boolean', 'FDROID_BUILD', fossBuild.toString()
 		applicationId 'org.skepsun.kototoro'
+        if (fossBuild) {
+            ndk { abiFilters(*activeAbiFilters) }
+        }
 		minSdk = 26
 		// Phase E: targetSdk 37. Large-screen orientation locks are skipped in
 		// ScreenOrientationHelper to match Android 17 behavior.
@@ -101,6 +113,9 @@ android {
 		externalNativeBuild {
 			cmake {
 				cppFlags ""
+                if (fossBuild) {
+                    arguments "-DNCNN_SOURCE_DIR=${new File(fossRoot, 'sources/ncnn')}", '-DANDROID_STL=c++_shared'
+                }
 				abiFilters(*activeAbiFilters)
 			}
 		}
@@ -144,7 +159,7 @@ android {
 	}
 	splits {
 		abi {
-			enable true
+			enable !fossBuild
 			reset()
 			include(*activeAbiFilters)
 			universalApk !singleAbiBuild
@@ -187,6 +202,12 @@ android {
 	sourceSets {
 		androidTest.assets.srcDirs += files("$projectDir/schemas".toString())
 		main.java.srcDirs += 'src/main/kotlin/'
+		if (fossBuild) {
+            main.jniLibs.setSrcDirs([new File(fossRoot, 'out/jni')])
+            main.assets.srcDir(new File(fossRoot, 'out/assets'))
+            main.java.srcDir(new File(fossRoot, 'sources/jlibtorrent/src/main/java'))
+        }
+		main.kotlin.srcDir(fossBuild ? 'src/libre/kotlin' : 'src/google/kotlin')
 		preview.kotlin.srcDirs += 'src/release/kotlin/'
 		preview.res.srcDirs += 'src/release/res/'
 		benchmark.kotlin.srcDirs += 'src/release/kotlin/'
@@ -277,10 +298,30 @@ android {
 	}
 }
 
-
 hilt {
     // Enable aggregating task for KSP/Hilt to avoid generic assisted factory validation issues in release
     enableAggregatingTask = true
+}
+
+if (fossBuild) {
+    def requiredJni = files(activeAbiFilters.collectMany { abi ->
+        ['libdjl_tokenizer.so', 'libjlibtorrent.so'].collect { library ->
+            new File(fossRoot, "out/jni/${abi}/${library}")
+        }
+    })
+    def verifyNativeInputs = tasks.register('verifyLibreNativeInputs') {
+        inputs.files(requiredJni)
+        doLast {
+            requiredJni.each { file ->
+                if (!file.isFile()) {
+                    throw new GradleException("Missing ${file}. Run distribution/fdroid/upstream/build-inputs.sh first.")
+                }
+            }
+        }
+    }
+    tasks.matching { it.name.startsWith('merge') && it.name.endsWith('JniLibFolders') }.configureEach {
+        dependsOn(verifyNativeInputs)
+    }
 }
 
 def tsukiRuntimeSource = configurations.create('tsukiRuntimeSource') {
@@ -327,7 +368,7 @@ def tsukiSanitizedJarTask = tasks.register('prepareTsukiRuntimeJar', Jar) {
 }
 def tsukiRuntimeJar = files(tsukiSanitizedJarTask.flatMap { it.archiveFile })
 
-def cloudstreamSourceJar = layout.projectDirectory.file('libs/cloudstream3-library-jvm-1.0.1.jar')
+def cloudstreamSourceJar = rootProject.ext.cloudstreamInput
 // Official library:jvmJar built from recloudstream/cloudstream commit caf0db3dc13bd75a496d4a94152bb8f22f8fdb1e.
 def cloudstreamSourceSha256 = '0a281a34bc4335f024b9bf0ac55ba341d7ae99f5b8918c692c669d7d0bed600e'
 def cloudstreamSanitizedJarTask = tasks.register('prepareCloudstreamRuntimeJar', Jar) {
@@ -339,7 +380,7 @@ def cloudstreamSanitizedJarTask = tasks.register('prepareCloudstreamRuntimeJar',
 	reproducibleFileOrder = true
 
 	from({
-		def sourceJar = cloudstreamSourceJar.asFile
+		def sourceJar = cloudstreamSourceJar
 		if (!sourceJar.exists()) {
 			throw new GradleException("Missing Cloudstream source jar: ${sourceJar.absolutePath}")
 		}
@@ -353,7 +394,7 @@ def cloudstreamSanitizedJarTask = tasks.register('prepareCloudstreamRuntimeJar',
 
 	doLast {
 		[
-			(cloudstreamSourceJar.asFile): cloudstreamSourceSha256,
+			(cloudstreamSourceJar): cloudstreamSourceSha256,
 		].each { inputJar, expectedSha256 ->
 			def digest = java.security.MessageDigest.getInstance('SHA-256')
 			inputJar.withInputStream { input ->
@@ -551,7 +592,6 @@ dependencies {
 	implementation libs.gson
 	// TVBox spider settings commonly render login/cookie QR codes through the host ABI.
 	implementation libs.zxing.core
-	implementation libs.google.play.services.auth
 
 	// Foldable/Window layout
 	implementation libs.androidx.window
@@ -634,30 +674,32 @@ dependencies {
 	implementation libs.androidx.media3.exoplayer.dash
 	implementation libs.androidx.media3.datasource.okhttp
 	implementation libs.nextlib.media3ext
-	implementation libs.bytedance.danmaku.render.engine
+	if (fossBuild) {
+        implementation "com.github.bytedance:DanmakuRenderEngine:${libs.versions.danmakuRenderEngine.get()}"
+    } else {
+        implementation libs.bytedance.danmaku.render.engine
+    }
 	implementation libs.nanohttpd
-	implementation libs.mlkit.text.recognition
-	implementation libs.mlkit.text.recognition.japanese
-	implementation libs.mlkit.text.recognition.chinese
-	implementation libs.mlkit.translate
-	implementation libs.mlkit.language.id
+
 	implementation libs.onnxruntime.android
 	implementation libs.opencv.android
 	implementation libs.djl.tokenizers
-	// Native-only AAR repackaged from DJL's official prebuilt libdjl_tokenizer.so
-	// (publish.djl.ai/tokenizers/0.21.0/jnilib/0.38.0) — 0.38.0 is the first release
-	// whose Android binaries align ELF segments to 16 KB pages.
-	implementation files('libs/tokenizer-native-0.38.0.aar')
-	implementation cloudstreamRuntimeJar
-	implementation files('libs/jlibtorrent-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-arm-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-arm64-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-x86-2.0.12.9.jar')
-	runtimeOnly files('libs/jlibtorrent-android-x86_64-2.0.12.9.jar')
+	if (!fossBuild) {
+		// Native-only AAR repackaged from DJL's official prebuilt libdjl_tokenizer.so
+		// (publish.djl.ai/tokenizers/0.21.0/jnilib/0.38.0) — 0.38.0 is the first release
+		// whose Android binaries align ELF segments to 16 KB pages.
+		implementation files('libs/tokenizer-native-0.38.0.aar')
+		implementation cloudstreamRuntimeJar
+		implementation files('libs/jlibtorrent-2.0.12.9.jar')
+		runtimeOnly files('libs/jlibtorrent-android-arm-2.0.12.9.jar')
+		runtimeOnly files('libs/jlibtorrent-android-arm64-2.0.12.9.jar')
+		runtimeOnly files('libs/jlibtorrent-android-x86-2.0.12.9.jar')
+		runtimeOnly files('libs/jlibtorrent-android-x86_64-2.0.12.9.jar')
+	}
 	implementation libs.cryptography.core
 	implementation libs.cryptography.provider.optimal
 	implementation libs.djl.sentencepiece
-	implementation 'com.github.akari39:RealCUGAN-ncnn-Android:1.1'
+	if (!fossBuild) implementation 'com.github.akari39:RealCUGAN-ncnn-Android:1.1'
 
 	implementation libs.acra.dialog
 
@@ -669,7 +711,11 @@ dependencies {
 	implementation libs.rxjava
 	implementation libs.rxjava2
 	implementation libs.rxjava3
-	implementation files('libs/fuzzywuzzy-1.4.0.jar')
+	if (fossBuild) {
+        implementation 'me.xdrop:fuzzywuzzy:1.4.0'
+    } else {
+        implementation files('libs/fuzzywuzzy-1.4.0.jar')
+    }
 
 	// IReader extension compatibility
 	implementation libs.ireader.source.api
@@ -721,7 +767,6 @@ tasks.register('printVersionCode') {
 		println versionCode
 	}
 }
-
 
 @CacheableTask
 abstract class GenerateAndroidUiStringIdsTask extends DefaultTask {
@@ -841,4 +886,8 @@ ${arrBranches ? arrBranches + '\n' : ''}        else -> 0
 }
 """, 'UTF-8')
 	}
+}
+
+if (!fossBuild) {
+    apply from: 'google-services.gradle'
 }

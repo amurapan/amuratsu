@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.sync.google.data
 
+import org.skepsun.kototoro.BuildConfig
 import android.content.Context
 import android.content.SharedPreferences
 import androidx.core.content.edit
@@ -32,10 +33,10 @@ class GoogleDriveSyncSettings @Inject constructor(
         set(value) = prefs.edit { putString(KEY_GOOGLE_ACCOUNT_NAME, value) }
 
     val isSignedIn: Boolean
-        get() = !accountEmail.isNullOrBlank()
+        get() = BuildConfig.GOOGLE_SERVICES_AVAILABLE && !accountEmail.isNullOrBlank()
 
     var isSyncEnabled: Boolean
-        get() = prefs.getBoolean(KEY_SYNC_ENABLED, true)
+        get() = BuildConfig.GOOGLE_SERVICES_AVAILABLE && prefs.getBoolean(KEY_SYNC_ENABLED, true)
         set(value) = prefs.edit { putBoolean(KEY_SYNC_ENABLED, value) }
 
     val deviceId: String

@@ -71,6 +71,7 @@ class LNReaderRepository(
      */
     suspend fun installPlugin(plugin: LNReaderPluginInfo): Result<Int> =
         withContext(Dispatchers.IO) {
+            runCatching { settings.requireExternalCodeConsent() }.onFailure { return@withContext Result.failure(it) }
             var lastError: Throwable? = null
             for (url in downloadCandidates(plugin.url)) {
                 try {

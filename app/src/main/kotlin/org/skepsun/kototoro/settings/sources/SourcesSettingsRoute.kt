@@ -135,6 +135,9 @@ fun SourcesSettingsRoute(
         isTagsWarningsEnabled = isTagsWarningsEnabled,
         isMirrorSwitchingEnabled = isMirrorSwitchingEnabled,
         isHandleLinksEnabled = isLinksEnabled,
+        externalCodeDownloadsAllowed = settings.observeAsState(AppSettings.KEY_EXTERNAL_CODE_DOWNLOADS) {
+            externalCodeDownloadsAllowed
+        }.value,
         extensionInstallBehaviors = extensionInstallBehaviors,
     )
 
@@ -213,6 +216,7 @@ fun SourcesSettingsRoute(
                 }
             }
         },
+        onExternalCodeDownloadsAllowedChange = { settings.externalCodeDownloadsAllowed = it },
         onExtensionInstallPolicyChange = settings::setExtensionInstallPolicy,
         onBatchSetExtensionInstallPolicy = { policy ->
             settings.setAllExtensionInstallPolicies(

@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.settings.compose
 
+import org.skepsun.kototoro.BuildConfig
 import org.skepsun.kototoro.core.ui.settings.SettingsSearchLazyReveal
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.PaddingValues
@@ -59,6 +60,10 @@ fun SyncSettingsScreen(
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             item(key = "google_drive") {
+                if (!BuildConfig.GOOGLE_SERVICES_AVAILABLE) {
+                    androidx.compose.material3.Text(androidx.compose.ui.res.stringResource(org.skepsun.kototoro.R.string.foss_sync_options))
+                    return@item
+                }
                 GoogleDriveSyncSettingsContent(
                     state = state,
                     onGoogleDriveSignInClick = onGoogleDriveSignInClick,

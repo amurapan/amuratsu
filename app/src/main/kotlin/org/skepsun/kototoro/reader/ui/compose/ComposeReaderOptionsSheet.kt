@@ -1,5 +1,6 @@
 package org.skepsun.kototoro.reader.ui.compose
 
+import org.skepsun.kototoro.BuildConfig
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -269,22 +270,24 @@ private fun ReaderTranslationSettingsContent(
                     value = selectedLabel(targetValues, targetLabels, state.translationTargetLanguage),
                     onClick = callbacks.onTranslationLanguageActions,
                 )
-                ReaderOptionDivider()
-                ReaderOptionSection(
-                    title = stringResource(R.string.reader_translation_ocr_mode),
-                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
-                ) {
-                    ReaderChoiceChips(
-                        options = listOf(
-                            stringResource(R.string.reader_translation_ocr_mode_basic),
-                            stringResource(R.string.reader_translation_ocr_mode_advanced),
-                        ),
-                        selectedIndex = ReaderOcrMode.entries.indexOf(state.translationOcrMode),
-                        onSelected = { callbacks.onTranslationOcrModeChanged(ReaderOcrMode.entries[it]) },
-                        height = 44.dp,
-                        // Chips sit inside a card here, so unselected chips take the panel colour.
-                        unselectedColor = currentReaderPanelColors().container,
-                    )
+                if (BuildConfig.GOOGLE_SERVICES_AVAILABLE) {
+                    ReaderOptionDivider()
+                    ReaderOptionSection(
+                        title = stringResource(R.string.reader_translation_ocr_mode),
+                        modifier = Modifier.padding(horizontal = 16.dp, vertical = 12.dp),
+                    ) {
+                        ReaderChoiceChips(
+                            options = listOf(
+                                stringResource(R.string.reader_translation_ocr_mode_basic),
+                                stringResource(R.string.reader_translation_ocr_mode_advanced),
+                            ),
+                            selectedIndex = ReaderOcrMode.entries.indexOf(state.translationOcrMode),
+                            onSelected = { callbacks.onTranslationOcrModeChanged(ReaderOcrMode.entries[it]) },
+                            height = 44.dp,
+                            // Chips sit inside a card here, so unselected chips take the panel colour.
+                            unselectedColor = currentReaderPanelColors().container,
+                        )
+                    }
                 }
             }
         }

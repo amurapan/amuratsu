@@ -1,16 +1,4 @@
 pluginManagement {
-	buildscript {
-		repositories {
-			google()
-			mavenCentral()
-			maven { url = uri("https://storage.googleapis.com/r8-releases/raw") }
-		}
-		// R8 override removed with AGP 9.3.1: its bundled R8 (9.3.16) is newer than the
-		// previously pinned 9.1.31 (kept for Kotlin 2.4 metadata compatibility, now satisfied
-		// by AGP's own toolchain).
-		dependencies {
-		}
-	}
 	repositories {
 		google {
 			content {
@@ -37,25 +25,23 @@ buildCache {
         directory = new File(rootDir, ".gradle/build-cache")
     }
 }
+def fossBuild = providers.gradleProperty('amuratsuFoss').map { it.toBoolean() }.getOrElse(false)
+
+if (!fossBuild) apply from: 'gradle/regular-repositories.gradle'
+
 dependencyResolutionManagement {
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {
 		google()
-		maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
 		mavenCentral()
 		maven {
 			url 'https://jitpack.io'
 			content {
 				includeGroupByRegex("com\\.github\\..*")
-				excludeGroup("com.github.bytedance")
+				if (!fossBuild) excludeGroup("com.github.bytedance")
 			}
 		}
-		maven {
-			url 'https://artifact.bytedance.com/repository/releases/'
-			content {
-				includeGroup("com.github.bytedance")
-			}
-		}
+        if (!fossBuild) settings.ext.addRegularRepositories(delegate)
 	}
 }
 

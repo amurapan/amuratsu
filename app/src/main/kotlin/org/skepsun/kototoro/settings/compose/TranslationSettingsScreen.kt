@@ -76,11 +76,11 @@ fun TranslationSettingsScreen(
                     SettingsChoicePreference(
                         title = stringResource(R.string.reader_translation_ocr_mode),
                         iconRes = R.drawable.ic_script,
-                        options = listOf(
-                            SettingsChoiceOption(
+                        options = listOfNotNull(
+                            if (BuildConfig.GOOGLE_SERVICES_AVAILABLE) SettingsChoiceOption(
                                 ReaderOcrMode.BASIC,
                                 stringResource(R.string.reader_translation_ocr_mode_basic),
-                            ),
+                            ) else null,
                             SettingsChoiceOption(
                                 ReaderOcrMode.ADVANCED,
                                 stringResource(R.string.reader_translation_ocr_mode_advanced),

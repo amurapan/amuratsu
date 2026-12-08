@@ -73,6 +73,7 @@ class ExtensionInstallService @Inject constructor(
         extension: RepoAvailableExtension,
         mode: ExtensionInstallMode = ExtensionInstallMode.LOCAL_APK,
     ): ExtensionInstallResult {
+        settings.requireExternalCodeConsent()
         val pkg = extension.pkgName
         var added = false
         _installing.update { current ->

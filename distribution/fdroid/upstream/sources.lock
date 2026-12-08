@@ -1,0 +1,6 @@
+ncnn https://github.com/Tencent/ncnn.git 56775de50990ab7f16627efdcf5529b49541206f
+cloudstream https://github.com/recloudstream/cloudstream.git caf0db3dc13bd75a496d4a94152bb8f22f8fdb1e
+djl https://github.com/deepjavalibrary/djl.git 41ff6b281b4571218c0578898282e3d546dd3fdb
+jlibtorrent https://github.com/frostwire/frostwire-jlibtorrent.git e71a7ee23cb22f8e1db23b3e49108d3de8097710
+libtorrent https://github.com/arvidn/libtorrent.git cb6fe6b9c28735b42edd77740a554d1709acad02
+openssl https://github.com/openssl/openssl.git 7b371d80d959ec9ab4139d09d78e83c090de9779

@@ -18,3 +18,9 @@ plugins {
 	alias(libs.plugins.kotlinx.serizliation) apply false
 //	alias(libs.plugins.decoroutinator) apply false
 }
+
+ext.amuratsuFoss = providers.gradleProperty('amuratsuFoss').map { it.toBoolean() }.getOrElse(false)
+ext.amuratsuFossRoot = rootProject.file(providers.gradleProperty('amuratsuFossRoot').getOrElse('../amuratsu-fdroid-deps'))
+ext.cloudstreamInput = amuratsuFoss ?
+    new File(amuratsuFossRoot, 'out/cloudstream/library-jvm-1.0.1.jar') :
+    file('app/libs/cloudstream3-library-jvm-1.0.1.jar')
