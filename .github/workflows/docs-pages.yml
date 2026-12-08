@@ -7,6 +7,7 @@ on:
       - main
     paths:
       - "docs/**"
+      - "distribution/fdroid/**"
       - "package.json"
       - "package-lock.json"
       - ".github/workflows/docs-pages.yml"
@@ -24,7 +25,7 @@ concurrency:
 
 jobs:
   build:
-    if: github.event_name == 'workflow_dispatch' || vars.DOCS_PAGES_ENABLED == 'true'
+    if: github.event_name == 'workflow_dispatch' || vars.DOCS_PAGES_ENABLED == 'true' || (github.repository == 'amurapan/amuratsu' && github.ref == 'refs/heads/main')
     runs-on: ubuntu-latest
     steps:
       - name: Checkout repository
@@ -61,6 +62,19 @@ jobs:
             -o "$out/release.json"
           python3 iosApp/Scripts/altstore-source.py source --repository "${{ github.repository }}" \
             --channel nightly -o "$out/nightly.json"
+
+      - name: Stage the signed F-Droid repository
+        if: github.repository == 'amurapan/amuratsu'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          tag=$(jq -er .tag distribution/fdroid/channel.json)
+          prefix="Amuratsu-${tag#v}"
+          gh release download "$tag" --dir "$RUNNER_TEMP" \
+            --pattern "$prefix-fdroid-index.zip" --pattern "$prefix-universal-release.apk"
+          python3 distribution/fdroid/channel.py stage "$RUNNER_TEMP/$prefix-fdroid-index.zip" \
+            "$RUNNER_TEMP/$prefix-universal-release.apk" docs/.vitepress/dist/fdroid/repo
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v5
