@@ -4,6 +4,7 @@ Categories:
 AntiFeatures:
   NonFreeDep:
     en-US: The release includes Google libraries for sign-in and on-device text recognition and translation.
+    ru: Для входа в аккаунт, распознавания и перевода текста сборка использует библиотеки Google.
 License: Apache-2.0
 AuthorName: amurapan
 WebSite: https://github.com/amurapan/amuratsu

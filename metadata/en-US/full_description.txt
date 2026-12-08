@@ -1,5 +1,3 @@
-Amuratsu brings manga, novels, fan fiction and anime into one app.
+Search manga, light novels, books, anime, films and series from a single search field. Save titles in your library and pick up at the page or episode where you left off.
 
-A Material You home screen, search across media types, reading history and local imports help you pick up where you left off. Light, dark, AMOLED and reading themes are available.
-
-Amuratsu is an early-stage open-source fork of Kototoro, originally derived from Kotatsu. Extension support and readers are inherited from those projects. No media content is bundled.
+Open local EPUB and TXT books, manga archives and videos. Switch between light, dark and sepia reading themes. Optional extensions add more online sources. Chapters, episodes and languages vary by source.
