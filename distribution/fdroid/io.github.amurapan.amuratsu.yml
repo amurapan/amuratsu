@@ -12,10 +12,4 @@ SourceCode: https://github.com/amurapan/amuratsu
 IssueTracker: https://github.com/amurapan/amuratsu/issues
 Changelog: https://github.com/amurapan/amuratsu/releases
 Name: Amuratsu
-Summary: Read manga and books, watch anime, and keep your place across formats
-Description: |-
-  Find manga, light novels, books, anime, films and series across six catalogs.
-  Keep titles in your library, resume your last chapter or episode, and import local files.
-  Optional third-party extensions provide additional sources.
-  This repository distributes the developer's signed Android releases.
 AllowedAPKSigningKeys: 760433ea58d692ec5beab576857b485af53ccff953312ff1c12ef80ac7c6d9d1
