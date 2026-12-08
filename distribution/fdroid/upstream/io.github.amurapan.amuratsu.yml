@@ -2,8 +2,8 @@ AntiFeatures:
   NonFreeNet:
     en-US: Online catalogs and optional tracking use third-party services.
 Categories:
-  - Reading
   - Multimedia
+  - Reading
 License: Apache-2.0
 AuthorName: amurapan
 SourceCode: https://github.com/amurapan/amuratsu
@@ -21,10 +21,14 @@ Builds:
     commit: fdroid-0.1.8-alpha.4-1
     subdir: app
     sudo:
+      - echo 'deb https://deb.debian.org/debian bookworm main' > /etc/apt/sources.list.d/bookworm.list
       - apt-get update
-      - apt-get install -y build-essential perl pkg-config openjdk-17-jdk-headless
+      - apt-get install -y build-essential perl pkg-config
+      - apt-get install -y -t bookworm openjdk-17-jdk-headless
     gradle:
       - yes
+    srclibs:
+      - rustup@1.28.2
     rm:
       - app/google-services.gradle
       - app/src/google
@@ -32,22 +36,23 @@ Builds:
       - app/src/main/cpp/ncnn
       - app/src/main/jniLibs
       - gradle/regular-repositories.gradle
-    srclibs:
-      - rustup@1.28.2
     prebuild:
-      - sdkmanager 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;37.0.0' 'cmake;3.22.1'
+      - sdkmanager 'platforms;android-37.0' 'platforms;android-37.1' 'build-tools;37.0.0'
+        'cmake;3.22.1'
       - sed -i '/org.gradle.toolchains.foojay-resolver-convention/d' ../settings.gradle
       - bash ../distribution/fdroid/upstream/prepare-sources.sh ../../amuratsu-fdroid-deps
     build:
       - export JAVA_HOME=/usr/lib/jvm/java-17-openjdk-amd64
       - export PATH="$JAVA_HOME/bin:$HOME/.cargo/bin:$PATH"
-      - $$rustup$$/rustup-init.sh -y --no-modify-path --default-toolchain 1.88.0 --profile minimal --target aarch64-linux-android
+      - $$rustup$$/rustup-init.sh -y --no-modify-path --default-toolchain 1.88.0 --profile
+        minimal --target aarch64-linux-android
       - export RUSTUP_TOOLCHAIN=1.88.0
-      - bash ../distribution/fdroid/upstream/build-inputs.sh ../../amuratsu-fdroid-deps arm64-v8a
+      - bash ../distribution/fdroid/upstream/build-inputs.sh ../../amuratsu-fdroid-deps
+        arm64-v8a
+    ndk: 28.2.13676358
     gradleprops:
       - amuratsuFoss=true
       - amuratsuFossAbi=arm64-v8a
-    ndk: 28.2.13676358
 
 AutoUpdateMode: None
 UpdateCheckMode: None
