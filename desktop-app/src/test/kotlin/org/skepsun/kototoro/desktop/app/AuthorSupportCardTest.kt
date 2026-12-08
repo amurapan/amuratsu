@@ -38,18 +38,20 @@ class AuthorSupportCardTest {
     }
 
     @Test
-    fun `empty or off-site URLs leave the card hidden`() = runDesktopComposeUiTest(width = 380, height = 420) {
+    fun `project support stays available when donation profiles are empty or off-site`() = runDesktopComposeUiTest(width = 380, height = 420) {
+        val openedUrls = mutableListOf<String>()
         setContent {
             DesktopTheme {
                 val strings = supportStrings("", "https://buymeacoffee.com.example.org/test-creator")
                 CompositionLocalProvider(LocalUiStrings provides strings) {
                     Box(Modifier.fillMaxSize()) {
-                        AuthorSupportCard(authorSupportLinks(), onOpenLink = { error("Unexpected link: $it") })
+                        AuthorSupportCard(authorSupportLinks(), onOpenLink = { openedUrls.add(it.url) })
                     }
                 }
             }
         }
-        onNodeWithText(DesktopUiStrings.string("about_author_support")).assertDoesNotExist()
+        onNodeWithText(DesktopUiStrings.string("about_author_support_page")).assertIsDisplayed().performClick()
+        runOnIdle { assertEquals(listOf("https://github.com/amurapan/amuratsu/blob/main/SUPPORT.md"), openedUrls) }
         onNodeWithText("Ko-fi").assertDoesNotExist()
         onNodeWithText("Buy Me a Coffee").assertDoesNotExist()
     }

@@ -76,10 +76,8 @@ fun AboutSettingsScreen(
             item(key = "about_banner") {
                 AboutBanner()
             }
-            if (supportLinks.isNotEmpty()) {
-                item(key = "about_author_support") {
-                    AuthorSupportCard(supportLinks, onOpenLink = { onAuthorSupportClick(it.url, it.title) })
-                }
+            item(key = "about_author_support") {
+                AuthorSupportCard(supportLinks, onOpenLink = { onAuthorSupportClick(it.url, it.title) })
             }
             item(key = "about_overview") {
                 SettingsPreferenceGroup(title = stringResource(R.string.about)) {

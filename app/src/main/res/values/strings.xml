@@ -4342,7 +4342,8 @@
     <string name="media_home_video_position">At %1$d:%2$02d</string>
     <string name="about_report_issue">Report an issue</string>
     <string name="about_author_support">Support the developer</string>
-    <string name="about_author_support_summary">Make a one-time contribution to Amuratsu.</string>
+    <string name="about_author_support_summary">Find ways to support amurapan, the developer of Amuratsu.</string>
+    <string name="about_author_support_page">Support page</string>
     <!-- Set these to the developer's public profile URLs. Empty URLs hide the buttons. -->
     <string name="url_author_support_kofi" translatable="false" />
     <string name="url_author_support_buy_me_a_coffee" translatable="false" />

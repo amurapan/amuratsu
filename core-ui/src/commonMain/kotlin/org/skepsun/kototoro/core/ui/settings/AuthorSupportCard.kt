@@ -20,6 +20,7 @@ data class AuthorSupportLink(val title: String, val url: String)
 
 @Composable
 fun authorSupportLinks(): List<AuthorSupportLink> = listOfNotNull(
+    AuthorSupportLink(uiString("about_author_support_page"), "https://github.com/amurapan/amuratsu/blob/main/SUPPORT.md"),
     authorSupportLink("Ko-fi", uiString("url_author_support_kofi"), "ko-fi.com"),
     authorSupportLink("Buy Me a Coffee", uiString("url_author_support_buy_me_a_coffee"), "buymeacoffee.com"),
 )

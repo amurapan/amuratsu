@@ -4139,7 +4139,8 @@
     <string name="about_author">Разработчик: amurapan</string>
     <string name="about_report_issue">Сообщить о проблеме</string>
     <string name="about_author_support">Поддержать автора</string>
-    <string name="about_author_support_summary">Разовый донат на развитие Amuratsu.</string>
+    <string name="about_author_support_summary">На странице проекта amurapan публикует способы поддержать разработку Amuratsu.</string>
+    <string name="about_author_support_page">Страница поддержки</string>
     <string name="about_upstream_kototoro">Основа приложения — Kototoro</string>
     <string name="about_upstream_kotatsu">Исходный проект — Kotatsu</string>
     <string name="media_home_chapters">Новые главы</string>
