@@ -16,6 +16,15 @@ sources="$root/sources"
 output="$root/out"
 CLOUDSTREAM_SOURCE_REPO="$sources/cloudstream" CLOUDSTREAM_OUTPUT_DIR="$output/cloudstream" \
     bash "$script_dir/../../../scripts/build_cloudstream_runtime.sh"
+# FrostWire targets Java 17. Compile its Java API separately from the Android
+# application's Java 11 sources, using the same revision as the native bindings.
+classes=$(mktemp -d)
+trap 'rm -rf "$classes"' EXIT
+find "$sources/jlibtorrent/src/main/java" -name '*.java' -print0 |
+    sort -z | xargs -0 javac -J-Xmx512m --release 17 -encoding UTF-8 -g -d "$classes"
+mkdir -p "$output/torrent"
+jar --create --file "$output/torrent/jlibtorrent-2.0.12.9.jar" --date=2000-01-01T00:00:00Z -C "$classes" .
+
 notices="$output/assets/licenses"
 mkdir -p "$notices"
 for entry in cloudstream/LICENSE djl/LICENSE ncnn/LICENSE.txt ncnn/glslang/LICENSE.txt \

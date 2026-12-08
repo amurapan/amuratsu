@@ -205,7 +205,6 @@ android {
 		if (fossBuild) {
             main.jniLibs.setSrcDirs([new File(fossRoot, 'out/jni')])
             main.assets.srcDir(new File(fossRoot, 'out/assets'))
-            main.java.srcDir(new File(fossRoot, 'sources/jlibtorrent/src/main/java'))
         }
 		main.kotlin.srcDir(fossBuild ? 'src/libre/kotlin' : 'src/google/kotlin')
 		preview.kotlin.srcDirs += 'src/release/kotlin/'
@@ -305,7 +304,7 @@ hilt {
 
 if (fossBuild) {
     def requiredJni = files(activeAbiFilters.collectMany { abi ->
-        ['libdjl_tokenizer.so', 'libjlibtorrent.so'].collect { library ->
+        ['libdjl_tokenizer.so', 'libjlibtorrent-2.0.12.9.so'].collect { library ->
             new File(fossRoot, "out/jni/${abi}/${library}")
         }
     })
@@ -684,7 +683,9 @@ dependencies {
 	implementation libs.onnxruntime.android
 	implementation libs.opencv.android
 	implementation libs.djl.tokenizers
-	if (!fossBuild) {
+	if (fossBuild) {
+		implementation files(new File(fossRoot, 'out/torrent/jlibtorrent-2.0.12.9.jar'))
+	} else {
 		// Native-only AAR repackaged from DJL's official prebuilt libdjl_tokenizer.so
 		// (publish.djl.ai/tokenizers/0.21.0/jnilib/0.38.0) — 0.38.0 is the first release
 		// whose Android binaries align ELF segments to 16 KB pages.

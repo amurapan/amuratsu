@@ -34,4 +34,5 @@ cmake -S "$script_dir/torrent" -B "$output/work/$abi/torrent" -G Ninja \
     -DOPENSSL_CRYPTO_LIBRARY="$prefix/lib/libcrypto.a" -DBoost_INCLUDE_DIR="$sources/boost_1_88_0" \
     -DLIBTORRENT_SOURCE_DIR="$sources/libtorrent" -DJLIBTORRENT_SOURCE_DIR="$sources/jlibtorrent"
 cmake --build "$output/work/$abi/torrent" --target jlibtorrent -j"${JOBS:-2}"
-install -m 0644 "$output/work/$abi/torrent/libjlibtorrent.so" "$output/jni/$abi/"
+"$ANDROID_NDK_HOME/toolchains/llvm/prebuilt/linux-x86_64/bin/llvm-strip" --strip-unneeded \
+    -o "$output/jni/$abi/libjlibtorrent-2.0.12.9.so" "$output/work/$abi/torrent/libjlibtorrent.so"
