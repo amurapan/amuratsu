@@ -9,6 +9,7 @@ from pathlib import Path
 
 APP = "io.github.amurapan.amuratsu"
 REPO = "https://amurapan.github.io/amuratsu/fdroid/repo"
+APK_SIGNER = "760433ea58d692ec5beab576857b485af53ccff953312ff1c12ef80ac7c6d9d1"
 
 
 def digest(path):
@@ -24,15 +25,18 @@ def apk_record(index):
     if len(versions) != 1:
         raise ValueError("Index one universal APK per release")
     version = versions[0]
-    name = f"{APP}_{int(version['manifest']['versionCode'])}.apk"
+    manifest = version["manifest"]
+    if manifest["signer"]["sha256"] != [APK_SIGNER]:
+        raise ValueError("APK certificate differs from the Amuratsu release certificate")
+    name = f"{APP}_{int(manifest['versionCode'])}.apk"
     if version["file"]["name"] != "/" + name:
         raise ValueError("Unexpected APK filename")
-    return name, version["file"]
+    return name, version["file"], manifest["versionName"]
 
 
 def bundle(repo, output):
     index = json.loads((repo / "index-v2.json").read_bytes())
-    name, record = apk_record(index)
+    name, record, _ = apk_record(index)
     if digest(repo / name) != record["sha256"]:
         raise ValueError("APK does not match the signed repository")
     for required in ("entry.jar", "index-v1.jar", "index.jar", "index.png"):
@@ -51,7 +55,9 @@ def stage(bundle_file, apk, target, channel):
         raise ValueError("Index bundle checksum differs from channel.json")
     with zipfile.ZipFile(bundle_file) as archive:
         index = json.loads(archive.read("index-v2.json"))
-        name, record = apk_record(index)
+        name, record, version = apk_record(index)
+        if channel["tag"] != f"v{version}":
+            raise ValueError("APK version differs from the release tag")
         if apk.stat().st_size != record["size"] or digest(apk) != record["sha256"]:
             raise ValueError("Downloaded APK differs from the signed index")
         target.mkdir(parents=True, exist_ok=False)
