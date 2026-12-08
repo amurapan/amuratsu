@@ -18,8 +18,12 @@ class DetailsTextTranslation @Inject constructor(
     fun detectLanguage(text: String): String? {
         if (text.isBlank() || Build.VERSION.SDK_INT < 29) return null
         val classifier = context.getSystemService(TextClassificationManager::class.java)?.textClassifier ?: return null
-        val result = classifier.detectLanguage(TextLanguage.Request.Builder(text).build())
-        return if (result.localeHypothesisCount > 0) result.getLocale(0).toLanguageTag() else null
+        return try {
+            val result = classifier.detectLanguage(TextLanguage.Request.Builder(text).build())
+            if (result.localeHypothesisCount > 0) result.getLocale(0).toLanguageTag() else null
+        } catch (_: RuntimeException) {
+            null
+        }
     }
 
     suspend fun translate(text: String, sourceLang: String, targetLang: String): String {

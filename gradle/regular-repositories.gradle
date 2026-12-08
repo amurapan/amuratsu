@@ -1,5 +1,8 @@
-settings.ext.addRegularRepositories = { repositories ->
+settings.ext.addCentralMirror = { repositories ->
     repositories.maven { url 'https://maven-central.storage-download.googleapis.com/maven2' }
+}
+
+settings.ext.addDanmakuRepository = { repositories ->
     repositories.maven {
         url 'https://artifact.bytedance.com/repository/releases/'
         content { includeGroup('com.github.bytedance') }

@@ -33,6 +33,7 @@ dependencyResolutionManagement {
 	repositoriesMode.set(RepositoriesMode.FAIL_ON_PROJECT_REPOS)
 	repositories {
 		google()
+		if (!fossBuild) settings.ext.addCentralMirror(delegate)
 		mavenCentral()
 		maven {
 			url 'https://jitpack.io'
@@ -41,7 +42,7 @@ dependencyResolutionManagement {
 				if (!fossBuild) excludeGroup("com.github.bytedance")
 			}
 		}
-        if (!fossBuild) settings.ext.addRegularRepositories(delegate)
+		if (!fossBuild) settings.ext.addDanmakuRepository(delegate)
 	}
 }
 

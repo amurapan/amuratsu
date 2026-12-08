@@ -14,6 +14,9 @@ fi
 export PATH="$ANDROID_HOME/cmake/3.22.1/bin:$ANDROID_NDK_HOME/prebuilt/linux-x86_64/bin:$PATH"
 sources="$root/sources"
 output="$root/out"
+# Gradle publishes this wrapper digest for 9.4.1. The upstream wrapper
+# properties also pin the distribution ZIP checksum.
+echo "55243ef57851f12b070ad14f7f5bb8302daceeebc5bce5ece5fa6edb23e1145c  $sources/cloudstream/gradle/wrapper/gradle-wrapper.jar" | sha256sum -c -
 CLOUDSTREAM_SOURCE_REPO="$sources/cloudstream" CLOUDSTREAM_OUTPUT_DIR="$output/cloudstream" \
     bash "$script_dir/../../../scripts/build_cloudstream_runtime.sh"
 # FrostWire targets Java 17. Compile its Java API separately from the Android
@@ -21,7 +24,7 @@ CLOUDSTREAM_SOURCE_REPO="$sources/cloudstream" CLOUDSTREAM_OUTPUT_DIR="$output/c
 classes=$(mktemp -d)
 trap 'rm -rf "$classes"' EXIT
 find "$sources/jlibtorrent/src/main/java" -name '*.java' -print0 |
-    sort -z | xargs -0 javac -J-Xmx512m --release 17 -encoding UTF-8 -g -d "$classes"
+    sort -z | xargs -0 javac -J-Xmx512m --release 17 -encoding UTF-8 -g -classpath "$classes" -sourcepath "$sources/jlibtorrent/src/main/java" -d "$classes"
 mkdir -p "$output/torrent"
 jar --create --file "$output/torrent/jlibtorrent-2.0.12.9.jar" --date=2000-01-01T00:00:00Z -C "$classes" .
 
