@@ -79,6 +79,8 @@ internal class SearchHomeViewModel @Inject constructor(
         }
     }
 
+    suspend fun streamingServices(id: Long) = catalog.streamingServices(id)
+
     suspend fun family(work: DiscoveryTitle, expand: Boolean) = catalog.family(work, expand)
 
     suspend fun editionCredits(rows: List<org.skepsun.kototoro.search.discovery.RelatedEdition>) = catalog.credits(rows)

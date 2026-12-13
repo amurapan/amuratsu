@@ -12,6 +12,7 @@ import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.qualifiers.ApplicationContext
 import dagger.hilt.android.lifecycle.HiltViewModel
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.Job
@@ -444,7 +445,8 @@ class DetailsViewModel @Inject constructor(
     val readingSourceOptions = MutableStateFlow<List<DetailsSourceOption>>(emptyList())
     internal val catalogMatches = MutableStateFlow<List<Content>>(emptyList())
     internal val catalogHasSources = MutableStateFlow(true)
-    internal val catalogSourcesLoading = MutableStateFlow(false)
+    internal val catalogSourcesLoading = MutableStateFlow(isPopularCatalogWork)
+    internal val catalogSourcesIncomplete = MutableStateFlow(false)
     internal val catalogSelectedSource = MutableStateFlow<String?>(null)
     private var catalogSourcesJob: kotlinx.coroutines.Job? = null
     private var catalogBindingJob: kotlinx.coroutines.Job? = null
@@ -1400,6 +1402,7 @@ class DetailsViewModel @Inject constructor(
                     }
                 }
 
+                if (activeExternalOrigin.popularCatalog && cached != null) loadCatalogSources()
                 val remoteDetails = try { trackingSiteDiscoveryService.getDetails(service, activeExternalOrigin.remoteId, activeExternalOrigin.url) } catch (e: Exception) { null }
                 if (remoteDetails != null) {
                     cacheTrackingDetails(remoteDetails)
@@ -1436,19 +1439,35 @@ class DetailsViewModel @Inject constructor(
             ?.popularCatalog == true
 
     internal fun loadCatalogSources() {
-        val details = currentTrackingMetadataDetails() ?: return
-        if (!isPopularCatalogWork || catalogSourcesJob?.isActive == true) return
+        if (!isPopularCatalogWork) return
+        val origin = activeExternalOrigin as? DetailsOrigin.TrackingItem ?: return
+        catalogSourcesJob?.cancel()
         catalogSourcesLoading.value = true
         catalogSourcesJob = launchJob(Dispatchers.IO) {
-            try {
-                val (matches, hasSources) = popularCatalogSources.resolve(details)
-                catalogHasSources.value = hasSources
-                catalogMatches.value = matches
-                if (catalogSelectedSource.value == null) {
-                    matches.firstOrNull()?.let { bindCatalogSource(it, remember = false) }
-                }
-            } finally {
+            val service = ScrobblerService.entries.firstOrNull { it.id == origin.serviceId.toIntOrNull() }
+            val details = service?.let { trackingService ->
+                cachedTrackingDetails[trackingMetadataKey(trackingService, origin.remoteId)] ?: runCatchingCancellable {
+                    trackingSiteDiscoveryService.getDetails(trackingService, origin.remoteId, origin.url)
+                }.getOrNull()?.also(::cacheTrackingDetails)
+            }
+            if (details == null) {
+                catalogSourcesIncomplete.value = true
                 catalogSourcesLoading.value = false
+                return@launchJob
+            }
+            popularCatalogSources.sourceChanges().collectLatest {
+                catalogSourcesLoading.value = true
+                val result = runCatchingCancellable { popularCatalogSources.resolve(details) }
+                val resolution = result.getOrNull()
+                val matches = resolution?.matches.orEmpty()
+                catalogHasSources.value = resolution?.hasSources ?: true
+                catalogSourcesIncomplete.value = resolution?.incomplete ?: true
+                catalogMatches.value = matches
+                catalogSourcesLoading.value = false
+                if (matches.none { it.source.name == catalogSelectedSource.value }) {
+                    if (matches.isNotEmpty()) bindCatalogSource(matches.first(), remember = false)
+                    else if (resolution?.incomplete == false) catalogSelectedSource.value = null
+                }
             }
         }
     }
@@ -1566,8 +1585,11 @@ class DetailsViewModel @Inject constructor(
     }
 
     private fun currentTrackingMetadataDetails(): org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails? {
-        val selection = selectedMetadataSource.safeValueOrNull() as? MetadataSourceSelection.Tracking ?: return null
-        return cachedTrackingDetails[trackingMetadataKey(selection.service, selection.remoteId)]
+        val selection = selectedMetadataSource.safeValueOrNull() as? MetadataSourceSelection.Tracking
+        if (selection != null) return cachedTrackingDetails[trackingMetadataKey(selection.service, selection.remoteId)]
+        val origin = (activeExternalOrigin as? DetailsOrigin.TrackingItem)?.takeIf { it.popularCatalog } ?: return null
+        val service = ScrobblerService.entries.firstOrNull { it.id == origin.serviceId.toIntOrNull() } ?: return null
+        return cachedTrackingDetails[trackingMetadataKey(service, origin.remoteId)]
     }
 
     private fun currentSupplementalTrackingDetails(): org.skepsun.kototoro.tracking.discovery.domain.TrackingSiteItemDetails? {

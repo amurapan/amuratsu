@@ -155,6 +155,7 @@ class AniLibertyRepository @Inject constructor(
                     source = source,
                 )
             }?.sortedBy { it.number }?.toList().orEmpty() else null,
+            sourceData = optInt("year").takeIf { it > 0 }?.toString(),
             source = source,
         )
     }

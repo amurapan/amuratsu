@@ -1,5 +1,7 @@
 package org.skepsun.kototoro.core.ui.details
 
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
@@ -32,16 +34,22 @@ fun CatalogSourceDialog(
     onRefresh: () -> Unit,
     onDismiss: () -> Unit,
     onCoverage: (() -> Unit)? = null,
+    incomplete: Boolean = false,
+    extraContent: (@Composable () -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(title) },
         text = {
-            Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Column(Modifier.verticalScroll(rememberScrollState()), verticalArrangement = Arrangement.spacedBy(4.dp)) {
                 if (loading) {
                     CircularProgressIndicator(Modifier.align(Alignment.CenterHorizontally))
                 } else if (options.isEmpty()) {
-                    Text(uiString(if (hasSources) "popular_catalog_sources_empty" else "popular_catalog_no_sources"))
+                    Text(uiString(when {
+                        incomplete -> "catalog_sources_incomplete"
+                        hasSources -> "popular_catalog_sources_empty"
+                        else -> "popular_catalog_no_sources"
+                    }))
                 }
                 if (options.isNotEmpty() && onCoverage != null) {
                     TextButton(onClick = onCoverage) { Text(uiString("catalog_compare_editions")) }
@@ -61,6 +69,7 @@ fun CatalogSourceDialog(
                         }
                     }
                 }
+                extraContent?.invoke()
             }
         },
         dismissButton = {

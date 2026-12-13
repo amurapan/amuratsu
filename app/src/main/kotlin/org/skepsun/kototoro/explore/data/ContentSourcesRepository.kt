@@ -67,7 +67,8 @@ import org.skepsun.kototoro.parsers.util.mapToSet
 import java.util.Collections
 import java.util.LinkedHashSet
 import java.util.Locale
-import java.util.concurrent.atomic.AtomicBoolean
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 import javax.inject.Inject
 import javax.inject.Singleton
 import org.skepsun.kototoro.parsers.network.CloudFlareHelper
@@ -112,7 +113,8 @@ class ContentSourcesRepository @Inject constructor(
 
     private val dao get() = db.getSourcesDao()
     private val jsonDao get() = db.getJsonSourceDao()
-    private val isNewSourcesAssimilated = AtomicBoolean(false)
+    private val assimilationMutex = Mutex()
+    private var assimilationCompleted = false
     private var lastReconciledLockRevision = -1
     private val cachedKotatsuSources = java.util.concurrent.ConcurrentHashMap<String, org.skepsun.kototoro.core.parser.kotatsu.KotatsuParserSource>()
     private val tvBoxRepositorySelection: StateFlow<TVBoxRepositorySelection> = combine(
@@ -815,6 +817,10 @@ class ContentSourcesRepository @Inject constructor(
 
     fun observeEnabledSources(): StateFlow<List<ContentSourceInfo>> = enabledSources
 
+    internal fun observeCatalogSourceSnapshots() = enabledSourceSnapshots
+        .combine(cloudstreamRuntimeManager.initialLoadCompleted) { rows, ready -> rows.takeIf { ready } }
+        .filterNotNull()
+
     internal fun observeEnabledSourceSnapshots(): Flow<List<ContentSourceInfo>> = enabledSourceSnapshots
         .combine(cloudstreamRuntimeManager.initialLoadCompleted) { sources, loaded ->
             sources.takeIf { loaded || it.isNotEmpty() }
@@ -1249,14 +1255,14 @@ class ContentSourcesRepository @Inject constructor(
         settings.sourcesVersion = BuildConfig.VERSION_CODE
     }
 
-    private suspend fun assimilateNewSources(force: Boolean = false): Boolean {
-        if (!force && isNewSourcesAssimilated.getAndSet(true)) {
-            traceBrowseSources { "assimilate skipped force=false alreadyCompleted=true" }
-            return false
-        }
+    private suspend fun assimilateNewSources(force: Boolean = false): Boolean = assimilationMutex.withLock {
+        if (!force && assimilationCompleted) return@withLock false
+        insertNewSources(force).also { assimilationCompleted = true }
+    }
+
+    private suspend fun insertNewSources(force: Boolean): Boolean {
         val startedAt = SystemClock.elapsedRealtime()
         traceBrowseSources { "assimilate started force=$force" }
-        isNewSourcesAssimilated.set(true)
         migrateBrokenSourceVisibility()
         val new = getNewSources()
         if (new.isEmpty()) {

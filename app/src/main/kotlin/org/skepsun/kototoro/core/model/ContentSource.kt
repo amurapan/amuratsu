@@ -294,6 +294,9 @@ fun ContentSource.getTitle(context: Context): String {
         is StarterSource -> context.getString(source.titleRes)
         AniLibertySource -> "AniLiberty"
         AnimeVostSource -> "AnimeVost"
+        org.skepsun.kototoro.core.parser.anidub.AniDubSource -> "AniDUB"
+        org.skepsun.kototoro.core.parser.gutenberg.GutenbergSource -> "Project Gutenberg"
+        org.skepsun.kototoro.core.parser.kakuyomu.KakuyomuSource -> "Kakuyomu"
         SameBandSource -> "SameBand"
         MangaDexSource -> "MangaDex"
         is CatalogWorkSource -> "Shikimori"

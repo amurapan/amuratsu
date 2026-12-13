@@ -616,6 +616,10 @@ class AppRouter(
         anchor: View? = null,
         state: ReaderState? = null,
     ) {
+        if (source == org.skepsun.kototoro.core.parser.anidub.AniDubSource) {
+            openBrowser(url, source, title)
+            return
+        }
         val ctx = contextOrNull() ?: return
         startActivity(
             prepareImmersiveIntent(
@@ -637,6 +641,10 @@ class AppRouter(
         state: ReaderState? = null,
         positionMs: Long? = null,
     ) {
+        if (manga.source == org.skepsun.kototoro.core.parser.anidub.AniDubSource) {
+            openBrowser(url, manga.source, manga.title)
+            return
+        }
         val ctx = contextOrNull() ?: return
         val intent = prepareImmersiveIntent(
             Intent(ctx, org.skepsun.kototoro.video.ui.VideoPlayerActivity::class.java)
@@ -663,7 +671,17 @@ class AppRouter(
         openVideoContent(manga, null, state, positionMs)
     }
 
-    fun openAppUpdate() = startActivity(AppUpdateActivity::class.java)
+    fun openAppUpdate() {
+        if (org.skepsun.kototoro.BuildConfig.FDROID_BUILD) {
+            val ctx = contextOrNull() ?: return
+            val details = Intent(Intent.ACTION_VIEW, Uri.parse("market://details?id=${ctx.packageName}"))
+            val installer = ctx.packageManager.getInstallerPackageName(ctx.packageName)
+            if (installer != null && startActivitySafe(Intent(details).setPackage(installer))) return
+            if (!startActivitySafe(details.setPackage("org.fdroid.fdroid"))) {
+                android.widget.Toast.makeText(ctx, R.string.fdroid_updates_client, android.widget.Toast.LENGTH_LONG).show()
+            }
+        } else startActivity(AppUpdateActivity::class.java)
+    }
 
 
 

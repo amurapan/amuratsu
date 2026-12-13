@@ -15,6 +15,15 @@ import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.channelFlow
+import kotlinx.coroutines.flow.flowOn
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
+import kotlinx.coroutines.flow.map
+import kotlinx.coroutines.flow.distinctUntilChanged
+import org.skepsun.kototoro.core.parser.gutenberg.GutenbergSource
+import org.skepsun.kototoro.core.parser.gutenberg.GutenbergRepository
+import org.skepsun.kototoro.core.parser.anidub.AniDubSource
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.withTimeoutOrNull
 import org.skepsun.kototoro.core.model.cinemaKind
@@ -46,12 +55,17 @@ class PopularCatalogSources @Inject constructor(
     private val availability: SourceAvailabilityRepository,
     private val factory: ContentRepository.Factory,
     private val aniLiberty: AniLibertyRepository,
+    private val gutenberg: GutenbergRepository,
+    private val tester: dagger.Lazy<org.skepsun.kototoro.settings.sources.test.SourceTester>,
     private val database: MangaDatabase,
     private val observedTracks: org.skepsun.kototoro.search.discovery.ObservedTracks,
 ) {
     private val preferences = context.getSharedPreferences("popular_catalog_sources", Context.MODE_PRIVATE)
 
-    internal data class Resolution(val matches: List<Content> = emptyList(), val hasSources: Boolean = false)
+    internal data class Resolution(val matches: List<Content> = emptyList(), val hasSources: Boolean = false, val incomplete: Boolean = false)
+
+    internal fun sourceChanges() = sources.observeCatalogSourceSnapshots()
+        .map { rows -> rows.map { it.mangaSource.name }.toSet() }.distinctUntilChanged()
 
     internal suspend fun resolve(details: TrackingSiteItemDetails): Resolution {
         val type = details.contentType ?: return Resolution()
@@ -59,7 +73,11 @@ class PopularCatalogSources @Inject constructor(
             details.service.id.toString(), details.remoteId, details.url, true,
         ).catalogLibraryId()
         return resolve(type, listOfNotNull(details.title, details.altTitle), details.year, details.remoteId,
-            id, preferredSource(details), type.name, null, false)
+            id, preferredSource(details), type.name, null, null)
+    }
+
+    internal suspend fun bookEdition(id: Long): Content? = withContext(Dispatchers.IO) {
+        if (GutenbergSource in sources.getEnabledSources()) gutenberg.edition(id)?.takeIf { !it.chapters.isNullOrEmpty() } else null
     }
 
     internal suspend fun resolve(title: DiscoveryTitle): Resolution {
@@ -75,11 +93,11 @@ class PopularCatalogSources @Inject constructor(
             if (cinema == null) listOf(name) else listOf(name, name.replace(Regex("\\s*\\([^)]*\\)\\s*$"), ""))
         }
         return resolve(content.source.getContentType(), names, year, title.trackingId, content.id, null,
-            format.name, cinema, true)
+            format.name, cinema, GutenbergSource.editionId(title.url).takeIf { format == DiscoveryFormat.BOOKS })
     }
 
     private suspend fun resolve(type: ContentType, titles: List<String>, year: Int?, remoteId: Long?, shelfId: Long?,
-        preferred: String?, formatKey: String, cinema: CinemaKind?, includeStarter: Boolean): Resolution = withContext(Dispatchers.IO) {
+        preferred: String?, formatKey: String, cinema: CinemaKind?, bookId: Long?): Resolution = withContext(Dispatchers.IO) {
         val anime = type == ContentType.VIDEO
         val knownTitles = titles.map(String::trim).filter(String::isNotEmpty).distinct()
         if (knownTitles.isEmpty()) return@withContext Resolution()
@@ -87,7 +105,7 @@ class PopularCatalogSources @Inject constructor(
         val formatPreferred = preferences.getString("format:$formatKey", null) ?: preferences.getString("format:${type.name}", null)
         val locale = Locale.getDefault().language
         val eligible = sources.getEnabledSources().asSequence()
-            .filter { source -> !source.isNsfw() && (source !is StarterSource || includeStarter) }
+            .filter { source -> !source.isNsfw() }
             .filter { source ->
                 if (cinema != null && !source.name.startsWith("CLOUDSTREAM_") && source !is StarterSource) return@filter false
                 if (source is StarterSource && cinema != CinemaKind.fromSourceData(source.name, null)) return@filter false
@@ -103,32 +121,83 @@ class PopularCatalogSources @Inject constructor(
                 .thenByDescending { health[it.name]?.status == SourceHealthStatus.VERIFIED }
                 .thenByDescending { it.locale.substringBefore('-') == locale }
                 .thenByDescending { health[it.name]?.latest?.checkedAt ?: 0 })
-            .take(8)
             .toList()
 
         val matches = ArrayList<Content>(5)
-        for (batch in eligible.chunked(4)) {
-            matches += coroutineScope {
-                batch.map { source ->
-                    async {
-                        withTimeoutOrNull(8_000) {
-                            runCatchingCancellable {
-                                if (source == AniLibertySource && remoteId != null) {
-                                    aniLiberty.findRelease(remoteId, knownTitles)
-                                } else {
-                                    findMatch(factory.create(source), knownTitles, year, remoteId, cinema)
+        var incomplete = false
+        val finished = withTimeoutOrNull(35_000L) {
+            for (batch in eligible.chunked(5)) {
+                val results = coroutineScope {
+                    batch.map { source ->
+                        async {
+                            withTimeoutOrNull(12_000L) {
+                                runCatchingCancellable {
+                                    val repository = factory.create(source)
+                                    when {
+                                        source == GutenbergSource && bookId != null -> gutenberg.edition(bookId)
+                                        source == AniLibertySource && remoteId != null -> aniLiberty.findRelease(remoteId, knownTitles)
+                                            ?: findMatch(repository, knownTitles, year, remoteId, cinema)
+                                        else -> findMatch(repository, knownTitles, year, remoteId, cinema)
+                                    }
                                 }
-                            }.getOrNull()
+                            }
                         }
-                    }
-                }.awaitAll().filterNotNull()
+                    }.awaitAll()
+                }
+                incomplete = incomplete || results.any { it == null || it.isFailure }
+                matches += results.mapNotNull { it?.getOrNull()?.takeIf { work -> !work.chapters.isNullOrEmpty() } }
+                if (matches.size >= 5) break
             }
-            if (matches.size >= 5) break
+            true
         }
         val chosen = matches.take(5)
         if (shelfId != null && anime) chosen.forEach { observedTracks.rememberSource(shelfId, it.id) }
-        Resolution(chosen, eligible.isNotEmpty())
+        Resolution(chosen, eligible.isNotEmpty(), incomplete || finished == null)
     }
+
+    internal fun availableEditions(format: DiscoveryFormat) = channelFlow {
+        val expectedCinema = when (format) {
+            DiscoveryFormat.MOVIES -> CinemaKind.MOVIE
+            DiscoveryFormat.SERIES -> CinemaKind.SERIES
+            else -> null
+        }
+        val candidates = sources.getEnabledSources().filter { source ->
+            if (source.isNsfw()) return@filter false
+            val type = source.getContentType()
+            when (format) {
+                DiscoveryFormat.ANIME -> type == ContentType.VIDEO && CinemaKind.fromSourceData(source.name, null) == null
+                DiscoveryFormat.MOVIES, DiscoveryFormat.SERIES -> type == ContentType.VIDEO &&
+                    (source.name.startsWith("CLOUDSTREAM_") || CinemaKind.fromSourceData(source.name, null) == expectedCinema)
+                DiscoveryFormat.BOOKS -> type == ContentType.NOVEL && source != org.skepsun.kototoro.core.parser.kakuyomu.KakuyomuSource
+                DiscoveryFormat.NOVELS -> type == ContentType.NOVEL && source != GutenbergSource && source !is StarterSource
+                DiscoveryFormat.MANGA -> type in setOf(ContentType.MANGA, ContentType.MANHUA, ContentType.MANHWA, ContentType.ONE_SHOT)
+            }
+        }.distinctBy { it.name }.sortedByDescending { it in builtinCatalogSources || it is StarterSource }
+        val slots = Semaphore(3)
+        val outcomes = candidates.map { source -> async {
+            slots.withPermit {
+                withTimeoutOrNull(30_000L) {
+                    runCatchingCancellable {
+                        val repository = factory.create(source)
+                        val listed = repository.getList(0, repository.defaultSortOrder, null)
+                        var probeFailed = false
+                        val works = mutableListOf<Content>()
+                        for (candidate in listed.filter { it.cinemaKind() == expectedCinema }.take(6)) {
+                            val details = runCatchingCancellable { repository.getDetails(candidate) }
+                                .onFailure { probeFailed = true }.getOrNull() ?: continue
+                            val sample = details.chapters?.firstOrNull() ?: continue
+                            if (tester.get().checkChapter(sample).status != org.skepsun.kototoro.settings.sources.test.StepStatus.PASS) continue
+                            works += details
+                            send(source to works.toList())
+                            if (works.size == 3) break
+                        }
+                        works.isNotEmpty() || !probeFailed
+                    }.getOrDefault(false)
+                } ?: false
+            }
+        } }.awaitAll()
+        if (outcomes.isNotEmpty() && outcomes.none { it }) throw java.io.IOException("Sources unavailable")
+    }.flowOn(Dispatchers.IO)
 
     internal fun setFormatPreference(format: DiscoveryFormat, source: String) {
         preferences.edit().putString("format:${format.name}", source).apply()
@@ -204,20 +273,24 @@ class PopularCatalogSources @Inject constructor(
         if (!repository.filterCapabilities.isSearchSupported) return null
         val titleKeys = titles.mapTo(HashSet(), ::normalizeStrictTitleKey).filterTo(HashSet(), String::isNotEmpty)
         val matches = linkedMapOf<Long, Content>()
-        val hasReleaseYear = repository.source == AnimeVostSource || repository.source == SameBandSource
+        val hasReleaseYear = repository.source in setOf(AnimeVostSource, SameBandSource, AniDubSource, AniLibertySource)
         val queries = if (hasReleaseYear) titles.asReversed() else titles
+        var lookupFailure: Throwable? = null
         for (title in queries.take(2)) {
             val results = runCatchingCancellable { repository.getList(0, null, ContentListFilter(query = title)) }
-                .getOrDefault(emptyList())
+                .getOrElse { lookupFailure = it; emptyList() }
             for (result in results) {
                 if (result.cinemaKind() != cinema) continue
-                if (hasReleaseYear && year != null && result.sourceData?.toIntOrNull() != year) continue
+                val resultYear = result.sourceData?.toIntOrNull()
+                if (hasReleaseYear && year != null && resultYear != null && resultYear != year) continue
                 if ((result.altTitles + result.title).any { normalizeStrictTitleKey(it) in titleKeys }) {
                     matches[result.id] = result
                 }
             }
-            if (hasReleaseYear && year != null && matches.isNotEmpty()) break
+            if (hasReleaseYear && year != null && matches.values.any { it.sourceData?.toIntOrNull() == year }) break
         }
+        if (matches.isEmpty()) lookupFailure?.let { throw it }
+        val datedMatch = if (hasReleaseYear && year != null) matches.values.singleOrNull { it.sourceData?.toIntOrNull() == year } else null
         val linkedManga = if (remoteId != null && repository.source == MangaDexSource) {
             matches.values.singleOrNull { it.sourceData?.toLongOrNull() == remoteId }
         } else null
@@ -234,7 +307,7 @@ class PopularCatalogSources @Inject constructor(
             return if (exact.isNotEmpty()) exact.singleOrNull()?.first
                 else dated.singleOrNull()?.takeIf { it.second == null && matches.size == 1 }?.first
         }
-        val match = linkedManga ?: matches.values.singleOrNull() ?: return null
+        val match = linkedManga ?: datedMatch ?: matches.values.singleOrNull() ?: return null
         return repository.getDetails(match).takeIf { !it.chapters.isNullOrEmpty() }
     }
 }

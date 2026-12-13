@@ -1,5 +1,15 @@
 package org.skepsun.kototoro.discover.ui.category
 
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.material3.FilterChip
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.unit.dp
+import org.skepsun.kototoro.home.data.PopularCatalog
+import org.skepsun.kototoro.search.discovery.DiscoveryFormat
+import org.skepsun.kototoro.search.ui.compose.AvailableEditions
 import android.os.Bundle
 import androidx.activity.viewModels
 import androidx.compose.foundation.layout.padding
@@ -66,6 +76,7 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
             var showSort by remember { mutableStateOf(false) }
             var showDatePicker by remember { mutableStateOf(false) }
             var showCatalogFilters by remember { mutableStateOf(false) }
+            var availableOnly by rememberSaveable { mutableStateOf(popularCatalog) }
             val sortOptions = viewModel.getCurrentSortOptions()
 
             Scaffold(
@@ -83,16 +94,16 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                             }
                         },
                         actions = {
-                            if (sortOptions.size > 1) {
+                            if (!availableOnly && sortOptions.size > 1) {
                                 IconButton(onClick = { showSort = true }, modifier = Modifier.tvIconButtonRing()) {
                                     Icon(Icons.Outlined.Sort, contentDescription = getString(R.string.sort_by))
                                 }
                             }
-                            if (popularCatalog) {
+                            if (popularCatalog && !availableOnly) {
                                 FilledTonalButton(onClick = { showCatalogFilters = true }) {
                                     Text(getString(if (filters.isNotEmpty()) R.string.catalog_filter_applied else R.string.filter))
                                 }
-                            } else if (!isTrackingDateDrivenCategory(categoryId)) {
+                            } else if (!popularCatalog && !isTrackingDateDrivenCategory(categoryId)) {
                                 IconButton(
                                     onClick = { router.showFilterSheet() },
                                     modifier = Modifier.tvIconButtonRing(),
@@ -104,26 +115,41 @@ class DiscoverCategoryActivity : BaseComposeActivity(), FilterCoordinator.Owner 
                     )
                 },
             ) { padding ->
-                DiscoverCategoryScreen(
-                    items = items,
-                    isRefreshing = loading,
-                    isDateDriven = isTrackingDateDrivenCategory(categoryId),
-                    selectedCalendarDateMillis = selectedDate,
-                    service = service,
-                    onRefresh = viewModel::refresh,
-                    onLoadMore = viewModel::loadNextPage,
-                    onItemClick = { item, _, _ ->
-                        if (viewModel.supportsDetails(service.name)) {
-                            router.openTrackingSiteDetails(service, item.manga.id, item.manga.publicUrl, popularCatalog)
-                        } else {
-                            (item.manga.url ?: item.manga.publicUrl)?.takeIf(String::isNotBlank)?.let(router::openExternalBrowser)
+                Column(Modifier.padding(padding)) {
+                    if (popularCatalog) {
+                        Row(Modifier.padding(horizontal = 12.dp),
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            FilterChip(availableOnly, { availableOnly = true }, { Text(getString(R.string.available_editions)) })
+                            FilterChip(!availableOnly, { availableOnly = false }, { Text(getString(R.string.catalog_all_titles)) })
                         }
-                    },
-                    onDateClick = { showDatePicker = true },
-                    onTodayClick = viewModel::selectToday,
-                    onDayClick = viewModel::applyDayFilter,
-                    modifier = Modifier.padding(padding),
-                )
+                    }
+                    if (availableOnly) {
+                        val format = if (initialCategoryId == PopularCatalog.ANIME.category)
+                            DiscoveryFormat.ANIME else DiscoveryFormat.MANGA
+                        LazyColumn(Modifier.padding(horizontal = 12.dp)) {
+                            item { AvailableEditions(format, router) }
+                        }
+                    } else DiscoverCategoryScreen(
+                        items = items,
+                        isRefreshing = loading,
+                        isDateDriven = isTrackingDateDrivenCategory(categoryId),
+                        selectedCalendarDateMillis = selectedDate,
+                        service = service,
+                        onRefresh = viewModel::refresh,
+                        onLoadMore = viewModel::loadNextPage,
+                        onItemClick = { item, _, _ ->
+                            if (viewModel.supportsDetails(service.name)) {
+                                router.openTrackingSiteDetails(service, item.manga.id, item.manga.publicUrl, popularCatalog)
+                            } else {
+                                (item.manga.url ?: item.manga.publicUrl)?.takeIf(String::isNotBlank)?.let(router::openExternalBrowser)
+                            }
+                        },
+                        onDateClick = { showDatePicker = true },
+                        onTodayClick = viewModel::selectToday,
+                        onDayClick = viewModel::applyDayFilter,
+                        modifier = Modifier,
+                    )
+                }
             }
             if (showCatalogFilters) {
                 val statuses = listOf(null, ContentState.ONGOING, ContentState.FINISHED, ContentState.UPCOMING)

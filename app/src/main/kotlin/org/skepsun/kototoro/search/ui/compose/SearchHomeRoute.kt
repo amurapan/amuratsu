@@ -81,7 +81,8 @@ internal fun SearchHomeRoute(
     }
     val matching = remember(scopePicks, needle) { scopePicks.filter { it.matches(needle) } }
     var retry by remember(chosen) { mutableIntStateOf(0) }
-    val liveFormat = chosen?.takeIf { active && genre == null && needle.isEmpty() }
+    var availableOnly by rememberSaveable(chosen) { mutableStateOf(true) }
+    val liveFormat = chosen?.takeIf { active && !availableOnly && genre == null && needle.isEmpty() }
     val remote by key(liveFormat, retry) {
         produceState<Result<List<DiscoveryTitle>>?>(null) {
             if (liveFormat != null) value = runCatchingCancellable { viewModel.browse(liveFormat, refresh = retry != 0) }
@@ -229,37 +230,50 @@ internal fun SearchHomeRoute(
                     }
                     if (chosen != null && genre == null && needle.isEmpty()) {
                         item {
-                            val starter = when (chosen) {
-                                DiscoveryFormat.BOOKS -> StarterSource.AMURATSU_STARTER_BOOKS
-                                DiscoveryFormat.MOVIES -> StarterSource.AMURATSU_STARTER_MOVIES
-                                DiscoveryFormat.SERIES -> StarterSource.AMURATSU_STARTER_SERIES
-                                else -> null
+                            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                                FilterChip(availableOnly, { availableOnly = true }, { Text(stringResource(R.string.available_editions)) })
+                                FilterChip(!availableOnly, { availableOnly = false }, { Text(stringResource(R.string.catalog_all_titles)) })
                             }
-                            if (chosen == DiscoveryFormat.BOOKS) OutlinedButton(onClick = { fanfiction = true }) { Text(stringResource(R.string.fanfiction)) }
-                            if (starter != null) OutlinedButton(onClick = { router.openList(starter, null, null) }) {
-                                Text(stringResource(R.string.discovery_offline))
-                            } else if (chosen == DiscoveryFormat.ANIME || chosen == DiscoveryFormat.MANGA) {
-                                OutlinedButton(onClick = { router.openPopularCatalog(if (chosen == DiscoveryFormat.ANIME) PopularCatalog.ANIME else PopularCatalog.MANGA) }) {
-                                    Text(stringResource(R.string.discovery_catalog))
+                        }
+                        if (availableOnly) {
+                            item { AvailableEditions(chosen, router, viewModel) }
+                            if (chosen == DiscoveryFormat.BOOKS) item {
+                                OutlinedButton(onClick = { fanfiction = true }) { Text(stringResource(R.string.fanfiction)) }
+                            }
+                        } else {
+                            item {
+                                val starter = when (chosen) {
+                                    DiscoveryFormat.BOOKS -> StarterSource.AMURATSU_STARTER_BOOKS
+                                    DiscoveryFormat.MOVIES -> StarterSource.AMURATSU_STARTER_MOVIES
+                                    DiscoveryFormat.SERIES -> StarterSource.AMURATSU_STARTER_SERIES
+                                    else -> null
+                                }
+                                if (chosen == DiscoveryFormat.BOOKS) OutlinedButton(onClick = { fanfiction = true }) { Text(stringResource(R.string.fanfiction)) }
+                                if (starter != null) OutlinedButton(onClick = { router.openList(starter, null, null) }) {
+                                    Text(stringResource(R.string.discovery_offline))
+                                } else if (chosen == DiscoveryFormat.ANIME || chosen == DiscoveryFormat.MANGA) {
+                                    OutlinedButton(onClick = { router.openPopularCatalog(if (chosen == DiscoveryFormat.ANIME) PopularCatalog.ANIME else PopularCatalog.MANGA) }) {
+                                        Text(stringResource(R.string.discovery_catalog))
+                                    }
+                                }
+                                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
+                                    DiscoveryHeading(chosen.provider)
+                                    FilterChip(alphabetical, { alphabetical = !alphabetical }, { Text(stringResource(R.string.discovery_az)) })
                                 }
                             }
-                            Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween, verticalAlignment = Alignment.CenterVertically) {
-                                DiscoveryHeading(chosen.provider)
-                                FilterChip(alphabetical, { alphabetical = !alphabetical }, { Text(stringResource(R.string.discovery_az)) })
+                            val result = remote
+                            when {
+                                result == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
+                                result.isFailure -> item {
+                                    Text(stringResource(R.string.discovery_unavailable), color = palette.onSurfaceVariant)
+                                    TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
+                                }
+                                result.getOrThrow().isEmpty() -> item { Text(stringResource(R.string.discovery_no_matches)) }
+                                else -> items(if (alphabetical) result.getOrThrow().sortedBy { it.title(russian).lowercase() } else result.getOrThrow()) { title -> DiscoveryTitleRow(title, badges[title].orEmpty(), { router.showFavoriteDialog(title.libraryContent()) }) { preview = title } }
                             }
-                        }
-                        val result = remote
-                        when {
-                            result == null -> item { LinearProgressIndicator(Modifier.fillMaxWidth()) }
-                            result.isFailure -> item {
-                                Text(stringResource(R.string.discovery_unavailable), color = palette.onSurfaceVariant)
-                                TextButton(onClick = { retry++ }) { Text(stringResource(R.string.retry)) }
-                            }
-                            result.getOrThrow().isEmpty() -> item { Text(stringResource(R.string.discovery_no_matches)) }
-                            else -> items(if (alphabetical) result.getOrThrow().sortedBy { it.title(russian).lowercase() } else result.getOrThrow()) { title -> DiscoveryTitleRow(title, badges[title].orEmpty(), { router.showFavoriteDialog(title.libraryContent()) }) { preview = title } }
                         }
                     }
-                    if ((chosen != null || genre != null || needle.isNotEmpty()) && matching.isNotEmpty()) {
+                    if ((chosen != null && !availableOnly || genre != null || needle.isNotEmpty()) && matching.isNotEmpty()) {
                         item { DiscoveryHeading(stringResource(if (needle.isEmpty()) R.string.discovery_picks else R.string.discovery_ideas)) }
                         items(matching) { item -> DiscoveryTitleRow(item, badges[item].orEmpty(), { router.showFavoriteDialog(item.libraryContent()) }) { preview = item } }
                     }

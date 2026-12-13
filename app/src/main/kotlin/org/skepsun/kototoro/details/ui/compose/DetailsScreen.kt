@@ -2191,6 +2191,7 @@ private fun DetailsScreenContent(
             }
 
             if (showReadingSourceDialog && isWorkActionEnabled && isPopularCatalogWork) {
+                val incomplete by viewModel.catalogSourcesIncomplete.collectAsStateWithLifecycle()
                 val matches by viewModel.catalogMatches.collectAsStateWithLifecycle()
                 val hasSources by viewModel.catalogHasSources.collectAsStateWithLifecycle()
                 val loading by viewModel.catalogSourcesLoading.collectAsStateWithLifecycle()
@@ -2226,6 +2227,13 @@ private fun DetailsScreenContent(
                         onDismiss = { showCoverage = false },
                     )
                 } else CatalogSourceDialog(
+                    incomplete = incomplete,
+                    extraContent = {
+                        val origin = viewModel.activeExternalOrigin as? org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem
+                        if (origin != null && origin.url?.contains("/animes/") == true) {
+                            org.skepsun.kototoro.search.ui.compose.StreamingServices(origin.remoteId, appRouter)
+                        }
+                    },
                     onCoverage = { showCoverage = true },
                     title = stringResource(readingSourceLabelRes),
                     options = matches.map { match ->

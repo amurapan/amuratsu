@@ -25,6 +25,27 @@ class DiscoveryCatalog @Inject constructor(@BaseHttpClient client: dagger.Lazy<O
     private val http by lazy { client.get().newBuilder().callTimeout(12, java.util.concurrent.TimeUnit.SECONDS).build() }
 
 
+    internal suspend fun streamingServices(id: Long): List<Pair<String, String>> = withContext(Dispatchers.IO) {
+        require(id > 0)
+        val query = "query(\$id:Int!){Media(idMal:\$id,type:ANIME){externalLinks{site type url}}}"
+        val body = JSONObject().put("query", query).put("variables", JSONObject().put("id", id)).toString()
+        val request = Request.Builder().url("https://graphql.anilist.co")
+            .post(body.toRequestBody("application/json".toMediaType())).build()
+        http.newCall(request).await().use { response ->
+            if (!response.isSuccessful) throw IOException("AniList HTTP ${response.code}")
+            val data = JSONObject(response.body.string())
+            if (data.has("errors")) throw IOException("AniList query unavailable")
+            val links = data.getJSONObject("data").optJSONObject("Media")?.optJSONArray("externalLinks") ?: JSONArray()
+            (0 until links.length()).mapNotNull { i ->
+                val entry = links.getJSONObject(i)
+                if (entry.optString("type") != "STREAMING") return@mapNotNull null
+                val url = entry.optString("url").toHttpUrlOrNull() ?: return@mapNotNull null
+                val name = entry.optString("site").trim().takeIf(String::isNotEmpty) ?: return@mapNotNull null
+                name to url.newBuilder().scheme("https").build().toString()
+            }.distinct()
+        }
+    }
+
     internal suspend fun sharedTitle(link: String): DiscoveryTitle? = withContext(Dispatchers.IO) {
         val uri = link.toHttpUrlOrNull() ?: return@withContext null
         val parts = uri.pathSegments

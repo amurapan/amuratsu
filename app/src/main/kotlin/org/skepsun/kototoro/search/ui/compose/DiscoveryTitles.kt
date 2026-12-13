@@ -4,6 +4,8 @@ import org.skepsun.kototoro.parsers.util.runCatchingCancellable
 import org.skepsun.kototoro.search.discovery.libraryContent
 import android.content.ClipData
 import android.content.ClipboardManager
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.flow.collectLatest
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.Image
@@ -97,12 +99,17 @@ internal fun DiscoveryTitleSheet(
         }
         return
     }
+    val model: SearchHomeViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
+    val scope = rememberCoroutineScope()
+    var openingBook by remember(item) { mutableStateOf(false) }
     var releases by remember(item) { mutableStateOf(false) }
     if (releases) {
-        val model: SearchHomeViewModel = androidx.hilt.lifecycle.viewmodel.compose.hiltViewModel()
         var attempt by remember(item) { mutableIntStateOf(0) }
         val result by key(item, attempt) { produceState<Result<org.skepsun.kototoro.home.data.PopularCatalogSources.Resolution>?>(null) {
-            value = runCatchingCancellable { model.releaseSources.resolve(item) }
+            model.releaseSources.sourceChanges().collectLatest {
+                value = null
+                value = runCatchingCancellable { model.releaseSources.resolve(item) }
+            }
         } }
         val resolution = result?.getOrNull()
         if (!resolution?.matches.isNullOrEmpty()) {
@@ -118,7 +125,7 @@ internal fun DiscoveryTitleSheet(
             text = {
                 if (result == null) LinearProgressIndicator(Modifier.fillMaxWidth())
                 else Text(stringResource(when {
-                    result?.isFailure == true -> R.string.error_occurred
+                    result?.isFailure == true || resolution?.incomplete == true -> R.string.catalog_sources_incomplete
                     resolution?.hasSources == true -> R.string.popular_catalog_sources_empty
                     else -> R.string.popular_catalog_no_sources
                 }))
@@ -163,12 +170,28 @@ internal fun DiscoveryTitleSheet(
                 }
             }
             item.trackingId?.let { id ->
+                if (item.format == DiscoveryFormat.ANIME) StreamingServices(id, router)
                 TextButton({ editions = true }) { Text(stringResource(R.string.discovery_adaptations)) }
                 OutlinedButton(onClick = {
                     onDismiss()
                     router.openTrackingSiteDetails(org.skepsun.kototoro.scrobbling.common.domain.model.ScrobblerService.SHIKIMORI,
                         id, item.url, popularCatalog = true)
                 }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.details)) }
+            }
+            val editionId = org.skepsun.kototoro.core.parser.gutenberg.GutenbergSource.editionId(item.url)
+            if (editionId != null && item.format == DiscoveryFormat.BOOKS && !item.isAudiobook) {
+                Button(enabled = !openingBook, onClick = {
+                    openingBook = true
+                    scope.launch {
+                        val book = runCatchingCancellable { model.releaseSources.bookEdition(editionId) }.getOrNull()
+                        openingBook = false
+                        if (book != null) {
+                            onDismiss()
+                            router.openReader(book)
+                        } else releases = true
+                    }
+                }, modifier = Modifier.fillMaxWidth()) { Text(stringResource(R.string.discovery_read)) }
+                if (openingBook) LinearProgressIndicator(Modifier.fillMaxWidth())
             }
             Button(onClick = { releases = true }, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(R.string.catalog_releases_for_title))
@@ -184,7 +207,7 @@ internal fun DiscoveryTitleSheet(
             }
             val url = item.url?.takeIf { it.startsWith("https://") }
             if (url != null) OutlinedButton(onClick = { router.openExternalBrowser(url) }, modifier = Modifier.fillMaxWidth()) {
-                Text(stringResource(if (item.format == DiscoveryFormat.BOOKS) R.string.discovery_read else R.string.discovery_info))
+                Text(stringResource(R.string.discovery_info))
             }
             if (neighbours.isNotEmpty()) {
                 Text(stringResource(R.string.discovery_cross_format), style = MaterialTheme.typography.titleMedium)

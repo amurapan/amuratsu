@@ -158,6 +158,10 @@ class SourceTester @Inject constructor(
     }
 
 	private suspend fun checkPayload(repo: ContentRepository, chapter: ContentChapter): StepResult {
+        if (repo is org.skepsun.kototoro.core.parser.anidub.AniDubRepository) {
+            return if (repo.checkPlayer(chapter)) passed(R.string.catalog_hosted_player)
+                else failed(R.string.source_test_msg_no_pages)
+        }
 		val pages = repo.getPages(chapter)
 		val page = pages.firstOrNull() ?: return if (repo.getChapterContent(chapter)?.html.isNullOrBlank()) {
 			failed(R.string.source_test_msg_no_pages)
