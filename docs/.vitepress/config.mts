@@ -104,6 +104,8 @@ export default defineConfig({
         text: "Development",
         items: [
           { text: "Development", link: "/development" },
+          { text: "Shared UI guidelines", link: "/architecture/shared-ui-guidelines" },
+          { text: "Amuratsu branding", link: "/development/amuratsu-branding" },
           { text: "Contributing", link: "/contributing" },
           { text: "Issue Submission Guide", link: "/issue-submission-guide" },
         ],

@@ -9,6 +9,7 @@
 </p>
 
 <p align="center">
+  <a href="https://amurapan.github.io/amuratsu/">Website</a> ·
   <a href="#downloads">Downloads</a> ·
   <a href="#features">Features</a> ·
   <a href="#getting-started">Getting started</a> ·
@@ -32,8 +33,8 @@ and **Material You** design.
 | Platform | Release | Package |
 | :--- | :--- | :--- |
 | Android 8.0+ | [0.1.8-alpha.5](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.5) | ARM64 APK for most phones or the Universal APK for other supported devices |
-| Windows x64 | [0.1.3-alpha.1](https://github.com/amurapan/amuratsu/releases/tag/v0.1.3-alpha.1) | MSI installer or portable ZIP. Extract the ZIP before opening Amuratsu. |
-| Linux x64 | [0.1.6-alpha.1](https://github.com/amurapan/amuratsu/releases/tag/v0.1.6-alpha.1) | DEB package, tested on Ubuntu 24.04. Install it with `sudo apt install ./amuratsu_0.1.6_amd64.deb` to fetch the video player dependency. |
+| Windows x64 | [0.1.8-alpha.2](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.2) | MSI installer or portable ZIP. Extract the ZIP before opening Amuratsu. |
+| Linux x64 | [0.1.8-alpha.2](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.2) | DEB package, tested on Ubuntu 24.04. Install it with `sudo apt install ./Amuratsu-0.1.8-alpha.2-linux-x64.deb` to fetch the video player dependency. |
 
 Android users can also [add the Amuratsu repository to F-Droid](https://fdroid.link/#https://amurapan.github.io/amuratsu/fdroid/repo?fingerprint=E5E8E6F14660E99D1814D2FFE07BBB7B3612E951C2A2C05C9FE9DFF503E8D531) or [scan its QR code](https://amurapan.github.io/amuratsu/fdroid/repo/index.png). This developer-run repository distributes the same signed universal APK as GitHub Releases.
 
