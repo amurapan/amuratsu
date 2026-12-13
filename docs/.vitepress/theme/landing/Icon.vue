@@ -18,7 +18,7 @@ defineProps<{ name: keyof typeof paths | 'brand' | 'android' | 'windows' | 'linu
 <template>
   <svg v-if="name === 'brand'" viewBox="32 28 44 52" aria-hidden="true">
     <path fill="currentColor" fill-rule="evenodd"
-      d="M39 29H69Q76 29 76 36V76Q76 80 72 78L54 68 36 78Q32 80 32 76V36Q32 29 39 29ZM48 42Q46 41 46 44V58Q46 61 49 60L63 52Q65 51 63 49Z" />
+      d="M17 40Q33 36 52 49Q71 36 91 40V72Q72 70 54 83Q36 70 17 72ZM20 44V68Q36 68 52 78V53Q36 42 20 44ZM56 53V78Q72 68 88 68V44Q71 42 56 53Z" />
   </svg>
   <svg v-else-if="name === 'android'" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
     <path fill-rule="evenodd" d="M0 18.5a11.9 11.9 0 0 1 6.4-10L4.3 4.8c-.4-.7.6-1.3 1-.6l2.2 3.8a12.5 12.5 0 0 1 9 0l2.2-3.8c.4-.7 1.4-.1 1 .6l-2.1 3.7a11.9 11.9 0 0 1 6.4 10ZM5.5 13.7a1 1 0 1 0 2 0 1 1 0 0 0-2 0m11 0a1 1 0 1 0 2 0 1 1 0 0 0-2 0" />
