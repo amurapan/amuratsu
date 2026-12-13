@@ -25,9 +25,8 @@ export const copy = {
     line1: 'Read manga and novels, watch anime,',
     line2: 'and keep it all in one library.',
     get: 'Get for Android', platforms: 'All platforms', scroll: 'Scroll to explore',
-    next: 'Next illustration', prev: 'Previous illustration', gallery: 'Cover illustrations',
     soundOn: 'Sound on', soundOff: 'Sound off', pause: 'Pause motion', play: 'Resume motion',
-    artwork: ['A traveller above a mountain village', 'A wanderer by a waterfall', 'A reader beneath a floating castle'],
+    artwork: 'An elf reading a book beneath a floating castle',
     tour: 'Inside the app',
     screens: [
       ['Your library', 'Find manga, books and anime in a single search. Save titles to your own shelves and pick up where you left off.'],
@@ -55,9 +54,8 @@ export const copy = {
     line1: 'Читай мангу и книги, смотри аниме',
     line2: 'и храни всё в одной библиотеке.',
     get: 'Скачать для Android', platforms: 'Все платформы', scroll: 'Листай дальше',
-    next: 'Следующая иллюстрация', prev: 'Предыдущая иллюстрация', gallery: 'Иллюстрации обложки',
     soundOn: 'Звук включён', soundOff: 'Звук выключен', pause: 'Остановить анимацию', play: 'Включить анимацию',
-    artwork: ['Путешественница над горной деревней', 'Странник у водопада', 'Читательница под парящим замком'],
+    artwork: 'Эльфийка читает книгу под парящим замком',
     tour: 'В приложении',
     screens: [
       ['Библиотека', 'Ищи мангу, книги и аниме одним запросом. Раскладывай тайтлы по полкам и продолжай с того места, где остановился.'],

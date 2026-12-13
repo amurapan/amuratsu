@@ -1,7 +1,5 @@
 <script setup lang="ts">
 const paths = {
-  right: 'M4 12h16m-7-7 7 7-7 7',
-  left: 'M20 12H4m7-7-7 7 7 7',
   up: 'M12 20V4m-7 7 7-7 7 7',
   down: 'M12 4v16m-7-7 7 7 7-7',
   external: 'M5 19 19 5M6 5h13v13',

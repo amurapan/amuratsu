@@ -8,22 +8,16 @@
   isolation: isolate;
   border-radius: var(--radius);
   background: #f6ebdb;
-  touch-action: pan-y pinch-zoom;
-  user-select: none;
   animation: open 1.1s var(--ease);
 }
-.paper, .petals, .lens, .lens > *, .cover::after {
+.paper, .petals, .lens, .cover::after {
   position: absolute;
   inset: 0;
   height: 100%;
   width: 100%;
   pointer-events: none;
 }
-.lens { transform: scale(1.04); }
-.lens > * { object-fit: cover; object-position: 50% 18%; }
-.lens img { opacity: 0; }
-.lens img.shown { opacity: 1; z-index: -1; }
-.lens canvas { visibility: hidden; }
+.lens { transform: scale(1.04); object-fit: cover; object-position: 50% 18%; }
 .cover::after {
   content: '';
   background: linear-gradient(0deg, #08090bba, #10101140 14%, transparent 25%);
@@ -74,7 +68,7 @@ h1 span { color: #ea3925; }
   --inset: clamp(22px, 2.8vw, 58px);
   position: absolute;
   z-index: 1;
-  inset: auto var(--inset) clamp(22px, 2.4vw, 54px) var(--inset);
+  inset: auto var(--inset) clamp(22px, 2.4vw, 54px) auto;
   display: flex;
   align-items: center;
   gap: 10px;
@@ -88,44 +82,6 @@ h1 span { color: #ea3925; }
   justify-content: center;
   height: 44px;
   border-radius: 50%;
-}
-.controls .round {
-  width: clamp(46px, 3.6vw, 64px);
-  height: auto;
-  aspect-ratio: 1;
-  border: 1px solid #ffffffab;
-  background: #14141516;
-  transition: transform .35s var(--ease), color .25s, background .25s;
-}
-.round svg { width: 48%; height: 48%; }
-@media (hover: hover) {
-  .round:hover { background: white; color: var(--ink); transform: scale(1.08); }
-}
-.controls .round:active { transform: scale(.94); }
-.counter {
-  display: flex;
-  align-items: center;
-  gap: 14px;
-  margin-left: 17px;
-  margin-right: auto;
-  font-variant-numeric: tabular-nums;
-}
-.counter i { width: clamp(56px, 5.6vw, 136px); height: 2px; background: #ffffff5c; }
-.counter .sr-only {
-  position: absolute;
-  width: 1px;
-  height: 1px;
-  overflow: hidden;
-  clip-path: inset(50%);
-}
-.counter i::before {
-  content: '';
-  display: block;
-  background: white;
-  height: 100%;
-  transform-origin: left;
-  transform: scaleX(var(--part));
-  transition: transform .5s var(--ease);
 }
 .controls .sound { gap: 10px; border-radius: 8px; letter-spacing: -.01em; }
 .wave { display: flex; align-items: center; gap: 3px; height: 22px; }
@@ -156,18 +112,18 @@ h1 span { color: #ea3925; }
     --pad: clamp(21px, 6vw, 64px);
     min-height: 580px;
     max-height: 180vw;
-    background: #f7eddf url('/landing/valley.webp') left top / 300% auto;
+    background: #f7eddf url('/landing/islands.webp') left top / 300% auto;
   }
   .paper {
     top: auto;
     height: calc(100% - min(39vw, 36svh));
     mask-image: linear-gradient(transparent, black 11%);
   }
-  .lens > * { object-position: 77% 14%; }
+  .lens { object-position: 77% 14%; }
   .pitch { top: 6%; transform: none; }
   h1 { font-size: min(16.8vw, 10.7svh); }
   .pitch p { font-size: clamp(16px, 3.98vw, 25px); margin: 12px 0 20px; }
-  .controls { inset: auto 22px 22px; }
+  .controls { inset: auto 22px 22px auto; }
 }
 @media (max-width: 620px) {
   .cover { --pad: 5.5vw; min-height: max(490px,119vw); max-height: 205vw; }
@@ -178,10 +134,7 @@ h1 span { color: #ea3925; }
   .start { gap: 4vw; font-size: 3.55vw; }
   .cover .start .pill { padding-inline: 4.25vw; min-height: max(44px, 11.5vw); }
   .start .text-link { gap: 4px; }
-  .controls { inset: auto 16px 16px; gap: 7px; font-size: 12px; }
-  .counter { margin-left: 6px; gap: 7px; }
-  .counter i { width: 8vw; }
-  .controls .round { width: 44px; }
+  .controls { inset: auto 16px 16px auto; gap: 7px; font-size: 12px; }
   .controls .motion { width: 38px; }
   .controls .sound { font-size: 0; width: 40px; gap: 0; }
   .wave { gap: 3px; }
@@ -189,8 +142,7 @@ h1 span { color: #ea3925; }
   .start:lang(ru) .pill { padding-inline: 3.4vw; }
 }
 @media (max-width: 375px) {
-  .controls { inset: auto 12px 14px; gap: 5px; }
-  .counter { margin-left: 3px; gap: 6px; }
+  .controls { inset: auto 12px 14px auto; gap: 5px; }
   .pitch p { font-size: max(14px, 4.13vw); }
   .start:lang(ru) { font-size: 11.5px; }
   .start:lang(ru) .pill { padding-inline: 8px; gap: 5px; }

@@ -15,7 +15,7 @@ head:
       content: Read manga and novels, watch anime and keep it all in one library. Available for Android, Windows and Linux.
   - - meta
     - property: og:image
-      content: https://amurapan.github.io/amuratsu/landing/valley.webp
+      content: https://amurapan.github.io/amuratsu/landing/islands.webp
 ---
 
 <script setup>
