@@ -13,10 +13,21 @@ import org.skepsun.kototoro.video.domain.SubtitleOrigin
  * Human name for an ISO-639 track language, so the track menu reads `English` instead of `en`.
  * Unknown codes fall back to the tag as-is.
  */
+internal fun audioLanguageKey(tag: String?): String? {
+    val value = tag?.trim()?.lowercase(Locale.ROOT)?.substringBefore('-')?.substringBefore('_')
+    return when (value) {
+        null, "", "und" -> null
+        "ru", "rus", "русский", "russian" -> "ru"
+        "en", "eng", "english", "английский" -> "en"
+        "ja", "jpn", "japanese", "японский" -> "ja"
+        else -> value
+    }
+}
+
 internal fun trackLanguageName(language: String): String {
     val tag = language.trim()
     if (tag.isEmpty()) return tag
-    val locale = Locale.forLanguageTag(tag)
+    val locale = Locale.forLanguageTag(audioLanguageKey(tag) ?: tag)
     return locale.getDisplayLanguage(locale).ifBlank { tag }
 }
 

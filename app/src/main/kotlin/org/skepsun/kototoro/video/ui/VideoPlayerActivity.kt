@@ -113,6 +113,7 @@ import org.skepsun.kototoro.video.player.PlaybackRequestNormalizer
 import org.skepsun.kototoro.video.player.HlsManifestProbe
 import org.skepsun.kototoro.video.player.VideoStreamSizeProbe
 import org.skepsun.kototoro.video.player.isAniyomiLocalHlsProxyUrl
+import org.skepsun.kototoro.video.player.audioLanguageKey
 import org.skepsun.kototoro.video.player.VideoPlayerEngine
 import org.skepsun.kototoro.video.data.VideoLocalCacheProxy
 import org.skepsun.kototoro.video.data.VideoCache
@@ -3572,7 +3573,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     !selected.title.isNullOrBlank() || !selected.language.isNullOrBlank()
                 }
             }
-            val systemLanguage = java.util.Locale.getDefault().language
+            val audioLanguage = cinemaPrefs.getString("preferred_audio_language", null) ?: java.util.Locale.getDefault().language
             val saved = currentMangaContent()?.id?.let { id ->
                 val title = cinemaPrefs.getString("audio_title/$id", null)
                 val language = cinemaPrefs.getString("audio_lang/$id", null)
@@ -3580,7 +3581,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
                     audioTracks.singleOrNull { it.title == title && it.language == language }
             }
             val match = manualMatch ?: saved ?: audioTracks.firstOrNull {
-                it.language?.substringBefore('-').equals(systemLanguage, ignoreCase = true)
+                audioLanguageKey(it.language) == audioLanguageKey(audioLanguage)
             }
             if (match != null && !match.isSelected) {
                 player.setAudioTrack(match.id)
@@ -3987,11 +3988,7 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
     private fun showAudioTrackDialog() {
         val player = videoPlayer ?: return
         val tracks = player.getAudioTracks()
-        val hasVideoVersions = availableVideos.size > 1
-        if (tracks.isEmpty() && !hasVideoVersions) {
-            showPlayerMessage(R.string.video_no_audio_tracks)
-            return
-        }
+        val versions = availableVideos.toList().takeIf { it.size > 1 }.orEmpty()
         val labels = tracks.mapIndexed { index, track ->
             if (track.title.isNullOrBlank() && track.language.isNullOrBlank()) {
                 getString(R.string.video_audio_track_number, index + 1)
@@ -4003,16 +4000,31 @@ class VideoPlayerActivity : BaseComposeFullscreenActivity(), ReaderNavigationCal
         val options = labels.mapIndexed { index, label ->
             if (labelCounts.getValue(label) > 1) "$label · ${getString(R.string.video_audio_track_number, index + 1)}"
             else label
-        } + listOfNotNull(getString(R.string.video_audio_other_versions).takeIf { hasVideoVersions })
+        } + versions.mapIndexed { index, video ->
+            val languages = video.audioTracks.map { org.skepsun.kototoro.video.player.trackLanguageName(it.lang) }.distinct()
+            (listOf(video.sourceDisplayLabel(index)) + languages).joinToString(" · ")
+        } + getString(R.string.audio_preferred_language)
         val requestId = player.snapshot.requestId
         val origin = player.positionMs
         val wasPlaying = player.isPlaying
         val original = tracks.firstOrNull { it.isSelected }
         showSelectionDialog(R.string.video_audio_track, options, tracks.indexOfFirst { it.isSelected }) { which ->
             if (videoPlayer !== player || player.snapshot.requestId != requestId) return@showSelectionDialog
+            if (which == options.lastIndex) {
+                val tags = listOf(null, "ru", "en", "ja")
+                val names = listOf(getString(R.string.audio_device_language), "Русский", "English", "日本語")
+                showSelectionDialog(R.string.audio_preferred_language, names, tags.indexOf(cinemaPrefs.getString("preferred_audio_language", null))) { index ->
+                    userManualAudioSelection = null
+                    val edit = cinemaPrefs.edit().putString("preferred_audio_language", tags[index])
+                    currentMangaContent()?.id?.let { edit.remove("audio_title/$it").remove("audio_lang/$it") }
+                    edit.apply()
+                    autoSelectTracksByLanguage()
+                }
+                return@showSelectionDialog
+            }
             val selected = tracks.getOrNull(which)
             if (selected == null) {
-                showQualityDialog()
+                versions.getOrNull(which - tracks.size)?.let(::switchVideoQuality)
                 return@showSelectionDialog
             }
             val current = player.getAudioTracks().firstOrNull { it.id == selected.id } ?: return@showSelectionDialog
