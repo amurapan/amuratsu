@@ -80,8 +80,8 @@ android {
 		// Phase E: targetSdk 37. Large-screen orientation locks are skipped in
 		// ScreenOrientationHelper to match Android 17 behavior.
 		targetSdk = 37
-		versionCode = 1284
-		versionName = '0.1.8-alpha.4'
+		versionCode = 1285
+		versionName = '0.1.8-alpha.5'
 		manifestPlaceholders = [
 			appClassName: 'org.skepsun.kototoro.KototoroApp'
 		]

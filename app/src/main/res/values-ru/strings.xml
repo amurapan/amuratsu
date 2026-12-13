@@ -4156,4 +4156,15 @@
     <string name="fdroid_extension_consent_title">Разрешить сторонние расширения</string>
     <string name="fdroid_extension_consent_summary">Пакеты и скрипты расширений исполняют код их авторов. F-Droid этот код не проверяет. Встроенные источники работают и при выключенном переключателе.</string>
     <string name="fdroid_extension_consent_required">Чтобы скачать расширение, откройте настройки расширений и разрешите сторонние расширения.</string>
+    <string name="update_download_missing">Загрузка прервалась. Попробуй ещё раз.</string>
+    <string name="update_verification_failed">Скачанный APK не соответствует ожидаемому обновлению Amuratsu.</string>
+    <string name="catalog_sources_incomplete">Часть источников не ответила. Попробуй ещё раз.</string>
+    <string name="available_editions">Есть выпуски</string>
+    <string name="catalog_all_titles">Все тайтлы</string>
+    <string name="audio_preferred_language">Язык озвучки по умолчанию</string>
+    <string name="audio_device_language">Язык устройства</string>
+    <string name="official_streaming_services">Стриминговые сервисы</string>
+    <string name="streaming_no_listings">Для этого тайтла стриминговые сервисы не указаны.</string>
+    <string name="catalog_hosted_player">Серия есть в плеере издателя.</string>
+    <string name="fdroid_updates_client">Обновления этой сборки устанавливаются через клиент F-Droid.</string>
 </resources>

@@ -1454,9 +1454,7 @@ class SettingsActivity :
                 AboutSettingsRoute(
                     settings = kototoroAppSettings,
                     viewModel = aboutSettingsViewModel,
-                    onCheckUpdate = {
-                        startActivity(Intent(this, AppUpdateActivity::class.java))
-                    },
+                    onCheckUpdate = { router.openAppUpdate() },
                     onChangelogClick = {
                         openDestination(SettingsDestination.ChangelogSettings, null, false)
                     },
@@ -1642,6 +1640,9 @@ class SettingsActivity :
             SettingsRootScreen(
                 sections = buildSettingsRootSections(
                     context = this,
+                    onCheckUpdate = if (org.skepsun.kototoro.BuildConfig.FDROID_BUILD ||
+                        aboutSettingsViewModel.isUpdateSupported.collectAsStateWithLifecycle(initialValue = false).value)
+                        ({ router.openAppUpdate() }) else null,
                     onOpenDestination = { composeDestination ->
                         openDestination(composeDestination, null, true)
                     },

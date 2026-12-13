@@ -1,12 +1,7 @@
 package org.skepsun.kototoro.settings.about
 
-import android.Manifest
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
-import android.content.BroadcastReceiver
-import android.content.Context
 import android.content.Intent
-import android.content.IntentFilter
 import android.os.Build
 import android.os.Bundle
 import androidx.activity.result.contract.ActivityResultContracts
@@ -14,57 +9,26 @@ import androidx.activity.viewModels
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
-import androidx.lifecycle.lifecycleScope
 import dagger.hilt.android.AndroidEntryPoint
-import kotlinx.coroutines.launch
-import org.skepsun.kototoro.R
 import org.skepsun.kototoro.core.ui.BaseComposeActivity
 import org.skepsun.kototoro.core.util.ext.getDisplayMessage
 import org.skepsun.kototoro.core.util.ext.observeEvent
-import org.skepsun.kototoro.core.util.ext.printStackTraceDebug
-import org.skepsun.kototoro.core.nav.router
 
 @AndroidEntryPoint
 class AppUpdateActivity : BaseComposeActivity() {
 
     private val viewModel: AppUpdateViewModel by viewModels()
-    private lateinit var downloadReceiver: UpdateDownloadReceiver
     private var operationErrorMessage by mutableStateOf<String?>(null)
-
-    private val permissionRequest = registerForActivityResult(
-        ActivityResultContracts.RequestPermission(),
-    ) {
-        if (it) {
-            viewModel.startDownload()
-        } else {
-            openInBrowser()
+    private val installPermission = registerForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        if (Build.VERSION.SDK_INT >= 26 && packageManager.canRequestPackageInstalls()) {
+            viewModel.installIntent.value?.let(::launchInstaller)
         }
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        downloadReceiver = UpdateDownloadReceiver(viewModel)
-
-        ContextCompat.registerReceiver(
-            this,
-            downloadReceiver,
-            IntentFilter(DownloadManager.ACTION_DOWNLOAD_COMPLETE),
-            ContextCompat.RECEIVER_EXPORTED,
-        )
-
-        viewModel.onError.observeEvent(this) {
-            operationErrorMessage = it.getDisplayMessage(resources)
-        }
-        viewModel.onDownloadDone.observeEvent(this) { intent ->
-            try {
-                startActivity(intent)
-            } catch (e: ActivityNotFoundException) {
-                e.printStackTraceDebug()
-            }
-        }
-
+        viewModel.onError.observeEvent(this) { operationErrorMessage = it.getDisplayMessage(resources) }
         setComposeContent {
             val nextVersion = viewModel.nextVersion.collectAsStateWithLifecycle().value
             val isLoading = viewModel.isLoading.collectAsStateWithLifecycle().value
@@ -94,52 +58,35 @@ class AppUpdateActivity : BaseComposeActivity() {
                 onProbeMirrors = viewModel::probeMirrors,
                 onCancelMirrorProbes = viewModel::cancelMirrorProbes,
                 onSelectFastestMirror = viewModel::selectFastestMirror,
-                onRetry = viewModel::retry,
+                onRetry = { operationErrorMessage = null; viewModel.retry() },
                 onCancel = ::finishAfterTransition,
                 onUpdate = ::doUpdate,
             )
         }
     }
 
-    override fun onDestroy() {
-        unregisterReceiver(downloadReceiver)
-        super.onDestroy()
-    }
-
     private fun doUpdate() {
         operationErrorMessage = null
-        viewModel.installIntent.value?.let { intent ->
+        val installer = viewModel.installIntent.value
+        if (installer == null) {
+            viewModel.startDownload()
+        } else if (Build.VERSION.SDK_INT >= 26 && !packageManager.canRequestPackageInstalls()) {
             try {
-                startActivity(intent)
-            } catch (e: Exception) {
+                installPermission.launch(Intent(android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                    android.net.Uri.fromParts("package", packageName, null)))
+            } catch (e: ActivityNotFoundException) {
                 operationErrorMessage = e.getDisplayMessage(resources)
             }
-            return
-        }
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q) {
-            permissionRequest.launch(Manifest.permission.WRITE_EXTERNAL_STORAGE)
         } else {
-            viewModel.startDownload()
+            launchInstaller(installer)
         }
     }
 
-    private fun openInBrowser() {
-        val url = viewModel.getReleasePageUrl() ?: return
-        if (!router.openExternalBrowser(url, getString(R.string.open_in_browser))) {
-            lifecycleScope.launch {
-                snackbarHostState.showSnackbar(getString(R.string.operation_not_supported))
-            }
-        }
-    }
-
-    private class UpdateDownloadReceiver(
-        private val viewModel: AppUpdateViewModel,
-    ) : BroadcastReceiver() {
-
-        override fun onReceive(context: Context, intent: Intent) {
-            if (intent.action == DownloadManager.ACTION_DOWNLOAD_COMPLETE) {
-                viewModel.onDownloadComplete(intent)
-            }
+    private fun launchInstaller(intent: Intent) {
+        try {
+            startActivity(intent)
+        } catch (e: ActivityNotFoundException) {
+            operationErrorMessage = e.getDisplayMessage(resources)
         }
     }
 }

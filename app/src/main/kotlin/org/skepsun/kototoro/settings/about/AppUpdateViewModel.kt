@@ -5,6 +5,10 @@ import android.app.DownloadManager
 import android.content.Context
 import android.content.Intent
 import android.os.Environment
+import android.content.pm.PackageManager
+import androidx.core.content.pm.PackageInfoCompat
+import java.io.File
+import java.security.MessageDigest
 import androidx.core.net.toUri
 import androidx.lifecycle.viewModelScope
 import dagger.hilt.android.lifecycle.HiltViewModel
@@ -31,9 +35,6 @@ import org.skepsun.kototoro.core.prefs.GitHubMirrorProbeResult
 import org.skepsun.kototoro.core.prefs.GitHubMirrorProbeState
 import org.skepsun.kototoro.core.prefs.displayName
 import org.skepsun.kototoro.core.ui.BaseViewModel
-import org.skepsun.kototoro.core.util.ext.MutableEventFlow
-import org.skepsun.kototoro.core.util.ext.call
-import org.skepsun.kototoro.core.util.ext.requireValue
 import org.skepsun.kototoro.extensions.repo.applyGitHubMirror
 import javax.inject.Inject
 
@@ -75,18 +76,23 @@ class AppUpdateViewModel @Inject constructor(
     val downloadState = MutableStateFlow(DownloadManager.STATUS_PENDING)
     val installIntent = MutableStateFlow<Intent?>(null)
     val updateMessage = MutableStateFlow<String?>(null)
-    val onDownloadDone = MutableEventFlow<Intent>()
+    private val pending = context.getSharedPreferences("app_update_download", Context.MODE_PRIVATE)
+    private var downloadJob: Job? = null
 
     private val downloadManager = context.getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
     private val appName = context.getString(R.string.app_name)
     private var sourceLoadJob: Job? = null
 
     init {
-        launchJob(Dispatchers.IO) {
-            sourceProbes.value = repository.probeUpdateSources()
+        val id = pending.getLong("id", -1)
+        if (!BuildConfig.FDROID_BUILD && id >= 0) {
+            if (pending.getInt("fromVersion", -1) == BuildConfig.VERSION_CODE) {
+                monitor(id)
+            } else {
+                discard(id)
+            }
         }
-        probeMirrors()
-        if (nextVersion.value == null) {
+        if (!BuildConfig.FDROID_BUILD && nextVersion.value == null) {
             loadSource(selectedSource.value, showEmptyMessage = true)
         }
     }
@@ -121,17 +127,23 @@ class AppUpdateViewModel @Inject constructor(
 
     fun startDownload() {
         if (BuildConfig.FDROID_BUILD) return
-        launchLoadingJob(Dispatchers.Default) {
-            val version = nextVersion.requireValue()
+        if (downloadJob?.isActive == true || installIntent.value != null) return
+        val version = nextVersion.value ?: return
+        downloadJob = launchLoadingJob(Dispatchers.IO) {
             val url = applyMirror(version.apkUrl).toUri()
             val title = "$appName v${version.name}"
+            val fileName = "Amuratsu-${version.id}.apk"
+            val directory = requireNotNull(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS))
+            File(directory, fileName).delete()
             val request = DownloadManager.Request(url)
                 .setTitle(title)
-                .setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, url.lastPathSegment)
-                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                .setDestinationInExternalFilesDir(context, Environment.DIRECTORY_DOWNLOADS, fileName)
+                .setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE)
                 .setMimeType("application/vnd.android.package-archive")
             val downloadId = downloadManager.enqueue(request)
-            observeDownload(downloadId)
+            pending.edit().putLong("id", downloadId).putString("file", fileName).putString("name", version.name)
+                .putString("digest", version.sha256).putInt("fromVersion", BuildConfig.VERSION_CODE).commit()
+            watch(downloadId)
         }
     }
 
@@ -144,59 +156,77 @@ class AppUpdateViewModel @Inject constructor(
         sourceLoadJob?.cancel()
         updateMessage.value = null
         sourceLoadJob = launchLoadingJob(Dispatchers.Default) {
-            val update = repository.fetchUpdate(source)
+            val update = repository.checkForUpdate(source)
             if (showEmptyMessage && update == null) {
                 updateMessage.value = context.getString(R.string.app_update_source_no_release)
             }
         }
     }
 
-    fun getReleasePageUrl(): String? {
-        return nextVersion.value?.url?.let(::applyMirror)
+    private fun monitor(id: Long) {
+        downloadJob = launchLoadingJob(Dispatchers.IO) { watch(id) }
     }
 
-    fun onDownloadComplete(intent: Intent) {
-        launchLoadingJob(Dispatchers.Default) {
-            val downloadId = intent.getLongExtra(DownloadManager.EXTRA_DOWNLOAD_ID, 0L)
-            if (downloadId == 0L) {
-                return@launchLoadingJob
+    private fun discard(id: Long) {
+        downloadManager.remove(id)
+        pending.edit().clear().apply()
+        installIntent.value = null
+    }
+
+    private suspend fun watch(id: Long) {
+        try {
+            val query = DownloadManager.Query().setFilterById(id)
+            while (currentCoroutineContext().isActive) {
+                val status = downloadManager.query(query).use { cursor ->
+                    check(cursor.moveToFirst()) { context.getString(R.string.update_download_missing) }
+                    val total = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES))
+                    val downloaded = cursor.getLong(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR))
+                    downloadProgress.value = if (total > 0) (downloaded.toFloat() / total).coerceIn(0f, 1f) else -1f
+                    cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
+                }
+                if (status == DownloadManager.STATUS_SUCCESSFUL) {
+                    installIntent.value = verifiedInstaller(id)
+                    downloadState.value = status
+                    return
+                }
+                downloadState.value = status
+                check(status != DownloadManager.STATUS_FAILED) { context.getString(R.string.update_download_missing) }
+                delay(650)
             }
-            val uri = downloadManager.getUriForDownloadedFile(downloadId) ?: return@launchLoadingJob
-
-            val installUri = uri
-
-            @Suppress("DEPRECATION")
-            val installerIntent = Intent(Intent.ACTION_INSTALL_PACKAGE)
-            installerIntent.setFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_GRANT_READ_URI_PERMISSION)
-            installerIntent.setDataAndType(installUri, "application/vnd.android.package-archive")
-            installerIntent.putExtra(Intent.EXTRA_NOT_UNKNOWN_SOURCE, true)
-            installIntent.value = installerIntent
-            onDownloadDone.call(installerIntent)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            discard(id)
+            downloadState.value = DownloadManager.STATUS_FAILED
+            throw e
         }
     }
 
-    private suspend fun observeDownload(id: Long) {
-        val query = DownloadManager.Query()
-        query.setFilterById(id)
-        while (currentCoroutineContext().isActive) {
-            downloadManager.query(query).use { cursor ->
-                if (cursor.moveToFirst()) {
-                    val bytesDownloaded = cursor.getLong(
-                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_BYTES_DOWNLOADED_SO_FAR),
-                    )
-                    val bytesTotal = cursor.getLong(
-                        cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_TOTAL_SIZE_BYTES),
-                    )
-                    downloadProgress.value = bytesDownloaded.toFloat() / bytesTotal
-                    val state = cursor.getInt(cursor.getColumnIndexOrThrow(DownloadManager.COLUMN_STATUS))
-                    downloadState.value = state
-                    if (state == DownloadManager.STATUS_SUCCESSFUL || state == DownloadManager.STATUS_FAILED) {
-                        return
-                    }
+    @Suppress("DEPRECATION")
+    private fun verifiedInstaller(id: Long): Intent {
+        val file = File(context.getExternalFilesDir(Environment.DIRECTORY_DOWNLOADS), requireNotNull(pending.getString("file", null)))
+        val message = context.getString(R.string.update_verification_failed)
+        pending.getString("digest", null)?.let { expected ->
+            val digest = MessageDigest.getInstance("SHA-256")
+            file.inputStream().buffered().use { stream ->
+                val buffer = ByteArray(65536)
+                while (true) {
+                    val size = stream.read(buffer)
+                    if (size < 0) break
+                    digest.update(buffer, 0, size)
                 }
             }
-            delay(100)
+            check(digest.digest().joinToString("") { "%02x".format(it) }.equals(expected, true)) { message }
         }
+        val pm = context.packageManager
+        val archive = checkNotNull(pm.getPackageArchiveInfo(file.path, PackageManager.GET_SIGNATURES)) { message }
+        val installed = pm.getPackageInfo(context.packageName, PackageManager.GET_SIGNATURES)
+        check(archive.packageName == installed.packageName && archive.versionName == pending.getString("name", null) &&
+            PackageInfoCompat.getLongVersionCode(archive) > PackageInfoCompat.getLongVersionCode(installed) &&
+            !archive.signatures.isNullOrEmpty() && archive.signatures?.toSet() == installed.signatures?.toSet()) { message }
+        val uri = checkNotNull(downloadManager.getUriForDownloadedFile(id)) { message }
+        return Intent(Intent.ACTION_VIEW).setDataAndType(uri, "application/vnd.android.package-archive")
+            .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     }
 
     private fun applyMirror(url: String): String {

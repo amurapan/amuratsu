@@ -125,25 +125,16 @@ class AppUpdateRepository @Inject constructor(
 
     suspend fun fetchUpdate(
         source: AppUpdateSource = defaultSource,
-    ): AppVersion? = withContext(Dispatchers.Default) {
-        availableUpdate.value = null
-        if (!isUpdateSupported()) {
-            return@withContext null
-        }
-        runCatchingCancellable {
-            val currentVersion = parseVersionId(BuildConfig.VERSION_NAME)
-            val available = getAvailableVersions(source).toMutableList()
-            available.sortBy { it.versionId }
-            if (currentVersion.variantType.isEmpty() && !settings.isUnstableUpdatesAllowed) {
-                available.retainAll { it.versionId.variantType.isEmpty() }
-            }
+    ): AppVersion? = runCatchingCancellable { checkForUpdate(source) }.getOrNull()
 
-            available.maxByOrNull { it.versionId }?.takeIf { it.versionId > currentVersion }
-        }.onFailure {
-            it.printStackTrace()
-        }.onSuccess {
-            availableUpdate.value = it
-        }.getOrNull()
+    suspend fun checkForUpdate(source: AppUpdateSource): AppVersion? = withContext(Dispatchers.IO) {
+        if (!isUpdateSupported()) return@withContext null
+        val current = VersionId(BuildConfig.VERSION_NAME)
+        getAvailableVersions(source).asSequence()
+            .filter { !current.isStable || settings.isUnstableUpdatesAllowed || it.versionId.isStable }
+            .filter { it.versionId > current }
+            .maxByOrNull { it.versionId }
+            .also { availableUpdate.value = it }
     }
 
     @Suppress("KotlinConstantConditions")
@@ -208,24 +199,8 @@ internal fun parseUpdateReleases(
         apkSize = apkAsset.optLong("size", 0L),
         apkUrl = apkUrl,
         description = json.optString("body"),
+        sha256 = apkAsset.optString("digest").removePrefix("sha256:").takeIf { it.matches(Regex("[0-9a-fA-F]{64}")) },
         source = source,
-    )
-}
-
-private fun parseVersionId(versionName: String): VersionId {
-    val normalized = versionName.trim()
-    if (normalized.startsWith('n', ignoreCase = true)) {
-        val nightlyBuild = normalized.filter { it.isDigit() }.toIntOrNull() ?: 0
-        return VersionId(0, 0, nightlyBuild, "n", 0)
-    }
-    val parts = normalized.substringBeforeLast('-').split('.')
-    val variant = normalized.substringAfterLast('-', "")
-    return VersionId(
-        major = parts.getOrNull(0)?.toIntOrNull() ?: 0,
-        minor = parts.getOrNull(1)?.toIntOrNull() ?: 0,
-        build = parts.getOrNull(2)?.toIntOrNull() ?: 0,
-        variantType = variant.filter(Char::isLetter),
-        variantNumber = variant.filter(Char::isDigit).toIntOrNull() ?: 0,
     )
 }
 

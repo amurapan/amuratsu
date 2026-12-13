@@ -181,7 +181,11 @@ fun AppUpdateScreen(
                     )
                 }
 
-                AnimatedVisibility(visible = selectedSource == AppUpdateSource.GITHUB) {
+                var showMirrors by rememberSaveable { mutableStateOf(false) }
+                TvTextButton(onClick = { showMirrors = !showMirrors }) {
+                    Text(stringResource(R.string.pref_github_mirror))
+                }
+                AnimatedVisibility(visible = showMirrors && selectedSource == AppUpdateSource.GITHUB) {
                     MirrorSelector(
                         options = mirrorOptions,
                         selectedId = selectedMirror,
@@ -202,9 +206,14 @@ fun AppUpdateScreen(
             }
 
             UpdateActionBar(
-                isUpdateEnabled = !isLoading && version != null,
+                isUpdateEnabled = !isLoading,
+                actionLabel = when {
+                    downloadState == DownloadManager.STATUS_SUCCESSFUL -> R.string._install
+                    version != null -> R.string.download
+                    else -> R.string.check_for_updates
+                },
                 onCancel = onCancel,
-                onUpdate = onUpdate,
+                onUpdate = if (version == null && downloadState != DownloadManager.STATUS_SUCCESSFUL) onRetry else onUpdate,
                 screenPadding = screenPadding,
             )
         }
@@ -790,6 +799,7 @@ private fun UpdateDescriptionCard(
 @Composable
 private fun UpdateActionBar(
     isUpdateEnabled: Boolean,
+    actionLabel: Int,
     onCancel: () -> Unit,
     onUpdate: () -> Unit,
     screenPadding: androidx.compose.ui.unit.Dp,
@@ -816,7 +826,7 @@ private fun UpdateActionBar(
                 enabled = isUpdateEnabled,
                 onClick = onUpdate,
             ) {
-                Text(stringResource(R.string.update))
+                Text(stringResource(actionLabel))
             }
         }
     }

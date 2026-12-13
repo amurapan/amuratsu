@@ -4362,4 +4362,15 @@
     <string name="fdroid_extension_consent_title">Allow external extensions</string>
     <string name="fdroid_extension_consent_summary">Extension packages and scripts run code from their publishers. F-Droid does not check this code. Built-in sources work with this option off.</string>
     <string name="fdroid_extension_consent_required">To download this extension, open extension settings and enable external extensions.</string>
+    <string name="update_download_missing">Download interrupted. Try again.</string>
+    <string name="update_verification_failed">The APK does not match the expected Amuratsu update.</string>
+    <string name="catalog_sources_incomplete">Some sources did not respond. Try again.</string>
+    <string name="available_editions">Available editions</string>
+    <string name="catalog_all_titles">All titles</string>
+    <string name="audio_preferred_language">Preferred audio language</string>
+    <string name="audio_device_language">Device language</string>
+    <string name="official_streaming_services">Streaming services</string>
+    <string name="streaming_no_listings">No streaming service is listed for this title.</string>
+    <string name="catalog_hosted_player">The publisher’s player lists this episode.</string>
+    <string name="fdroid_updates_client">Install updates for this edition through your F-Droid client.</string>
 </resources>

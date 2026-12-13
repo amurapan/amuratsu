@@ -8,6 +8,7 @@ import org.skepsun.kototoro.settings.SettingsDestination
 fun buildSettingsRootSections(
     context: Context,
     onOpenDestination: (SettingsDestination) -> Unit,
+    onCheckUpdate: (() -> Unit)? = null,
 ): List<SettingsRootSection> {
     // Source counts live in extension management, which can filter them; this page only holds preferences.
     val sourcePreferencesSummary = context.getString(R.string.source_preferences_summary)
@@ -151,7 +152,17 @@ fun buildSettingsRootSections(
 
     val helpFeedbackSection = SettingsRootSection(
         title = "",
-        items = listOf(
+        items = listOfNotNull(
+            onCheckUpdate?.let { check ->
+                settingsRootItem(
+                    key = "app_update",
+                    iconRes = R.drawable.ic_app_update,
+                    iosIconColor = SettingsRootIconColor.BLUE,
+                    title = context.getString(R.string.check_for_updates),
+                    summary = context.getString(R.string.app_version, BuildConfig.VERSION_NAME),
+                    onClick = check,
+                )
+            },
             settingsRootItem(
                 key = "help_feedback",
                 iconRes = R.drawable.ic_info_outline,

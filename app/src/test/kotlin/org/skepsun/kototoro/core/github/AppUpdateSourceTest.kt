@@ -103,6 +103,7 @@ class AppUpdateSourceTest {
     fun `Amuratsu updates select a public release APK for this ABI and use the tag version`() {
         val repo = "amurapan/amuratsu"
         val tag = "v0.1.0-alpha.4"
+        val digest = "b3".repeat(32)
         val prefix = "https://github.com/$repo/releases/download/$tag/"
         val releases = JSONArray(
             """
@@ -112,7 +113,7 @@ class AppUpdateSourceTest {
                 "assets": [
                     {"name":"Amuratsu-N20261121-arm64-v8a-nightly.apk","browser_download_url":"${prefix}Amuratsu-N20261121-arm64-v8a-nightly.apk"},
                     {"name":"Amuratsu-0.1.0-alpha.4-arm64-v8a-preview.apk","browser_download_url":"${prefix}Amuratsu-0.1.0-alpha.4-arm64-v8a-preview.apk"},
-                    {"name":"Amuratsu-0.1.0-alpha.4-arm64-v8a-release.apk","browser_download_url":"${prefix}Amuratsu-0.1.0-alpha.4-arm64-v8a-release.apk"}
+                    {"name":"Amuratsu-0.1.0-alpha.4-arm64-v8a-release.apk","digest":"sha256:$digest","browser_download_url":"${prefix}Amuratsu-0.1.0-alpha.4-arm64-v8a-release.apk"}
                 ]
             }]
             """.trimIndent(),
@@ -120,6 +121,7 @@ class AppUpdateSourceTest {
 
         val version = parseUpdateReleases(releases, AppUpdateSource.GITHUB, repo, listOf("arm64-v8a")).single()
         assertEquals("0.1.0-alpha.4", version.name)
+        assertEquals(digest, version.sha256)
         assertEquals("${prefix}Amuratsu-0.1.0-alpha.4-arm64-v8a-release.apk", version.apkUrl)
         assertEquals(emptyList<AppVersion>(), parseUpdateReleases(releases, AppUpdateSource.GITHUB, repo, listOf("x86")))
     }
