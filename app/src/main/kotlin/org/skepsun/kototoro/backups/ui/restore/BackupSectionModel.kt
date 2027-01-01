@@ -40,6 +40,8 @@ data class BackupSectionModel(
                 BackupSection.WORK_HISTORY -> 0
                 BackupSection.WORK_FAVOURITES -> 0
                 BackupSection.WORK_STATS -> 0
+                BackupSection.AMURATSU -> R.string.backup_section_amuratsu
+                BackupSection.MARKINGS -> R.string.backup_section_markings
             }
 
     override fun areItemsTheSame(other: ListModel): Boolean {

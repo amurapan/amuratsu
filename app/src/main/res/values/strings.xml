@@ -3657,7 +3657,7 @@
     <string name="appearance_group_interface_and_behavior">Interface and behavior</string>
     <string name="appearance_lists_summary">List layout, interaction, indicators, and badges</string>
     <string name="appearance_details_summary">Content, controls, panorama cover, and dock</string>
-    <string name="appearance_home_summary">Hero display, suggestions, and shortcuts</string>
+    <string name="appearance_home_summary">Search suggestions and shortcuts</string>
     <string name="appearance_interface_behavior_summary">Text, language, interface components, behavior, and privacy</string>
     <string name="pref_nav_accent_sample_blue">Sample blue accent</string>
     <string name="pref_nav_accent_sample_blue_summary">Tint the selected navigation content with the sample\'s accent blue instead of the theme accent</string>
@@ -4373,4 +4373,6 @@
     <string name="streaming_no_listings">No streaming service is listed for this title.</string>
     <string name="catalog_hosted_player">The publisher’s player lists this episode.</string>
     <string name="fdroid_updates_client">Install updates for this edition through your F-Droid client.</string>
+    <string name="backup_section_amuratsu">Reading notes, queue and shelves</string>
+    <string name="backup_section_markings">Quotes and book notes</string>
 </resources>

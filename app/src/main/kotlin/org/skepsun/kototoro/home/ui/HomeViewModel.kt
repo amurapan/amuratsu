@@ -665,6 +665,8 @@ class HomeViewModel @Inject constructor(
                         org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_BINDINGS,
                         org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_RELATIONS,
                         org.skepsun.kototoro.backups.domain.BackupSection.ENTITY_GRAPH_PREFS,
+                        org.skepsun.kototoro.backups.domain.BackupSection.AMURATSU,
+                        org.skepsun.kototoro.backups.domain.BackupSection.MARKINGS,
                     )
                     val restoreResult = java.util.zip.ZipInputStream(java.io.FileInputStream(tempFile)).use { zis ->
                         repository.restoreBackup(zis, allSections, null)

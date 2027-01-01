@@ -93,30 +93,28 @@ class AppSettingsAppearanceDefaultsTest {
 	}
 
 	@Test
-	fun `default main navigation buttons are home history favourites browse and feed`() {
+	fun `default main navigation buttons are home search library and on device`() {
 		val settings = AppSettings(context)
 
 		settings.mainNavItems shouldBe listOf(
 			NavItem.HOME,
-			NavItem.HISTORY,
+			NavItem.SEARCH,
 			NavItem.FAVORITES,
-			NavItem.EXPLORE,
-			NavItem.FEED,
+			NavItem.LOCAL,
 		)
 	}
 
 	@Test
-	fun `2_0_1 forced three item nav default is re-expanded back to five`() {
+	fun `2_0_1 forced three item nav default is expanded to the current default`() {
 		every { preferences.getString(AppSettings.KEY_NAV_MAIN, null) } returns "HOME,FAVORITES,EXPLORE"
 
 		val settings = AppSettings(context)
 
 		settings.mainNavItems shouldBe listOf(
 			NavItem.HOME,
-			NavItem.HISTORY,
+			NavItem.SEARCH,
 			NavItem.FAVORITES,
-			NavItem.EXPLORE,
-			NavItem.FEED,
+			NavItem.LOCAL,
 		)
 	}
 

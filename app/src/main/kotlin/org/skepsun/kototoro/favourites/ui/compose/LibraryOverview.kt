@@ -159,21 +159,35 @@ internal fun LibraryOverview(
                         IconButton(onClick = { options = true }) {
                             Icon(androidx.compose.ui.res.painterResource(R.drawable.ic_more_vert), stringResource(R.string.library_tools))
                         }
+                        var advanced by remember(options) { mutableStateOf(false) }
                         DropdownMenu(options, onDismissRequest = { options = false }) {
-                            if (current != FavouriteCategory.NO_ID) DropdownMenuItem(text = { Text(stringResource(R.string.shelf_pick_art)) },
-                                onClick = { options = false; mode = "artwork" })
-                            DropdownMenuItem(text = { Text(stringResource(R.string.volume_covers)) }, trailingIcon = {
-                                Checkbox(volumeCovers, null)
-                            }, onClick = {
-                                volumeCovers = !volumeCovers
-                                artworkPrefs.edit().putBoolean("volume", volumeCovers).apply()
-                                options = false
-                            })
-                            listOf<Pair<Int, () -> Unit>>(R.string.library_smart_rules to { mode = "rules" }, R.string.shelf_rule_build to { mode = "smart" }, R.string.trip_title to { mode = "trip" }, R.string.library_queue to { mode = "queue" },
-                                R.string.library_notes_scenes to { mode = "notes" }, R.string.library_pair to { mode = "pair" }, R.string.library_calendar to { mode = "calendar" }, R.string.library_edit_shelves to router::openFavoriteCategories,
-                                R.string.month_card to { mode = "postcard" }, R.string.library_full_view to { router.openFavorites() }, R.string.shelf_export to save,
-                                R.string.shelf_import to load).forEach { (label, action) ->
-                                DropdownMenuItem(text = { Text(stringResource(label)) }, onClick = { options = false; action() })
+                            @Composable
+                            fun entry(label: Int, action: () -> Unit) = DropdownMenuItem(
+                                text = { Text(stringResource(label)) }, onClick = { options = false; action() })
+                            entry(R.string.library_queue) { mode = "queue" }
+                            entry(R.string.shelf_rule_build) { mode = "smart" }
+                            entry(R.string.library_edit_shelves, router::openFavoriteCategories)
+                            entry(R.string.shelf_export, save)
+                            entry(R.string.shelf_import, load)
+                            if (!advanced) {
+                                DropdownMenuItem(text = { Text(stringResource(R.string.show_more)) },
+                                    onClick = { advanced = true })
+                            } else {
+                                if (current != FavouriteCategory.NO_ID) entry(R.string.shelf_pick_art) { mode = "artwork" }
+                                DropdownMenuItem(text = { Text(stringResource(R.string.volume_covers)) }, trailingIcon = {
+                                    Checkbox(volumeCovers, null)
+                                }, onClick = {
+                                    volumeCovers = !volumeCovers
+                                    artworkPrefs.edit().putBoolean("volume", volumeCovers).apply()
+                                    options = false
+                                })
+                                entry(R.string.library_smart_rules) { mode = "rules" }
+                                entry(R.string.trip_title) { mode = "trip" }
+                                entry(R.string.library_notes_scenes) { mode = "notes" }
+                                entry(R.string.library_pair) { mode = "pair" }
+                                entry(R.string.library_calendar) { mode = "calendar" }
+                                entry(R.string.month_card) { mode = "postcard" }
+                                entry(R.string.library_full_view) { router.openFavorites() }
                             }
                         }
                     }

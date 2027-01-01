@@ -3553,7 +3553,7 @@
     <string name="appearance_group_interface_and_behavior">Интерфейс и поведение</string>
     <string name="appearance_lists_summary">Макет списков, взаимодействия, индикаторы и значки</string>
     <string name="appearance_details_summary">Контент, элементы управления, обложка и панель</string>
-    <string name="appearance_home_summary">Главный экран, рекомендации и ярлыки</string>
+    <string name="appearance_home_summary">Подсказки поиска и ярлыки</string>
     <string name="appearance_interface_behavior_summary">Текст, язык, элементы интерфейса, поведение и конфиденциальность</string>
     <string name="pref_nav_accent_sample_blue">Синий акцент (пример)</string>
     <string name="pref_nav_accent_sample_blue_summary">Окрашивать выбранные элементы навигации в синий акцент вместо темы</string>
@@ -4167,4 +4167,6 @@
     <string name="streaming_no_listings">Для этого тайтла стриминговые сервисы не указаны.</string>
     <string name="catalog_hosted_player">Серия есть в плеере издателя.</string>
     <string name="fdroid_updates_client">Обновления этой сборки устанавливаются через клиент F-Droid.</string>
+    <string name="backup_section_amuratsu">Заметки, очередь и умные полки</string>
+    <string name="backup_section_markings">Цитаты и пометки в книгах</string>
 </resources>

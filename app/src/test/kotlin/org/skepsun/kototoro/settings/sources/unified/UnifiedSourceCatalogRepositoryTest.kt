@@ -26,9 +26,13 @@ import org.skepsun.kototoro.tsundoku.TsundokuExtensionManager
 
 class UnifiedSourceCatalogRepositoryTest : FunSpec({
 
-    test("preset repository list is empty - nothing is recommended") {
-        UnifiedRecommendedRepositories.all shouldHaveSize 0
-        UnifiedRecommendedRepositories.byKind(UnifiedSourceKind.CLOUDSTREAM) shouldBe emptyList()
+    test("only the optional catalogs Amuratsu offers are recommended") {
+        UnifiedRecommendedRepositories.all.map { it.kind }.toSet() shouldBe setOf(
+            UnifiedSourceKind.MIHON,
+            UnifiedSourceKind.ANIYOMI,
+            UnifiedSourceKind.LNREADER,
+            UnifiedSourceKind.CLOUDSTREAM,
+        )
         UnifiedRecommendedRepositories.byKind(UnifiedSourceKind.LEGADO) shouldBe emptyList()
         UnifiedRecommendedRepositories.byKind(UnifiedSourceKind.TVBOX) shouldBe emptyList()
     }
@@ -136,7 +140,7 @@ class UnifiedSourceCatalogRepositoryTest : FunSpec({
         item.url shouldBe "https://github.com/example/novels/raw/repo/index.min.json"
     }
 
-    test("configured repositories are kept untouched when there are no presets") {
+    test("a configured repository is not duplicated by its preset") {
         val repository = testRepository()
         val configured = unifiedKeiyoushiRepositoryItem(
             name = "Keiyoushi",
@@ -145,10 +149,9 @@ class UnifiedSourceCatalogRepositoryTest : FunSpec({
 
         val items = repository.invokeWithPresetRepositories(listOf(configured))
 
-        items shouldHaveSize 1
-        items.single().url shouldBe KEIYOUSHI_PROTOBUF_URL
-        items.single().isConfigured shouldBe true
-        items.single().isPreset shouldBe false
+        val keiyoushi = items.single { it.url == KEIYOUSHI_PROTOBUF_URL }
+        keiyoushi.isConfigured shouldBe true
+        keiyoushi.isPreset shouldBe false
     }
 })
 

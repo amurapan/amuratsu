@@ -34,10 +34,7 @@ import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.BackgroundArtworkSource
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.ColorScheme
-import org.skepsun.kototoro.core.prefs.HomeHeroBackground
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
-import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
-import org.skepsun.kototoro.core.prefs.HomeHeroMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.NavIndicatorStyle
@@ -151,21 +148,6 @@ fun AppearanceSettingsRoute(
     val appLocale = settings.observeAsState(AppSettings.KEY_APP_LOCALE) { appLocales.toLanguageTags() }.value
     val loadingCircleStyle = settings.observeAsState(AppSettings.KEY_LOADING_CIRCLE_STYLE) { loadingCircleStyle }.value
     val popupRadius = settings.observeAsState(AppSettings.KEY_POPUP_RADIUS) { popupRadius }.value
-    val persistedHomeHeroMode = settings.observeAsState(
-        AppSettings.KEY_HOME_HERO_MODE,
-        AppSettings.KEY_HOME_HERO_STYLE,
-    ) { homeHeroMode }.value
-    var homeHeroMode by remember(persistedHomeHeroMode) {
-        mutableStateOf(persistedHomeHeroMode)
-    }
-    val homeHeroBackground = settings.observeAsState(
-        AppSettings.KEY_HOME_HERO_BACKGROUND,
-        AppSettings.KEY_HOME_HERO_STYLE,
-    ) { homeHeroBackground }.value
-    val homeHeroContentLayout = settings.observeAsState(
-        AppSettings.KEY_HOME_HERO_CONTENT_LAYOUT,
-        AppSettings.KEY_HOME_HERO_STYLE,
-    ) { homeHeroContentLayout }.value
     val listMode = settings.observeAsState(AppSettings.KEY_LIST_MODE) { listMode }.value
     val gridSize = settings.observeAsState(AppSettings.KEY_GRID_SIZE) { gridSize }.value
     val railAnimationIntensityPercent =
@@ -389,9 +371,6 @@ fun AppearanceSettingsRoute(
         appLocales = coordinator.buildLocaleOptions(),
         loadingCircleStyles = coordinator.buildLoadingCircleStyleOptions(),
         popupRadii = coordinator.buildPopupRadiusOptions(),
-        homeHeroModes = coordinator.buildHomeHeroModeOptions(),
-        homeHeroBackgrounds = coordinator.buildHomeHeroBackgroundOptions(),
-        homeHeroContentLayouts = coordinator.buildHomeHeroContentLayoutOptions(),
         listModes = coordinator.buildListModeOptions(),
         progressIndicatorModes = coordinator.buildProgressIndicatorModeOptions(),
         cardProgressStyles = coordinator.buildCardProgressStyleOptions(),
@@ -438,9 +417,6 @@ fun AppearanceSettingsRoute(
         appLocale = appLocale,
         loadingCircleStyle = loadingCircleStyle,
         popupRadius = popupRadius,
-        homeHeroMode = homeHeroMode,
-        homeHeroBackground = homeHeroBackground,
-        homeHeroContentLayout = homeHeroContentLayout,
         listMode = listMode,
         gridSize = gridSize,
         railAnimationIntensityPercent = railAnimationIntensityPercent,
@@ -540,12 +516,6 @@ fun AppearanceSettingsRoute(
         onAppLocaleChange = coordinator::updateAppLocale,
         onLoadingCircleStyleChange = { coordinator.updateAndRestart(coroutineScope) { settings.loadingCircleStyle = it } },
         onPopupRadiusChange = { coordinator.updateAndRestart(coroutineScope) { settings.popupRadius = it } },
-        onHomeHeroModeChange = {
-            homeHeroMode = it
-            settings.homeHeroMode = it
-        },
-        onHomeHeroBackgroundChange = { settings.homeHeroBackground = it },
-        onHomeHeroContentLayoutChange = { settings.homeHeroContentLayout = it },
         onListModeChange = { settings.listMode = it },
         onGridSizeChange = { settings.gridSize = it },
         onRailAnimationIntensityChange = { settings.railAnimationIntensityPercent = it },
@@ -885,27 +855,6 @@ private class AppearanceSettingsCoordinator(
     fun buildNavIndicatorStyleOptions(): List<SettingsChoiceOption<NavIndicatorStyle>> {
         return NavIndicatorStyle.entries.map { style ->
             SettingsChoiceOption(value = style, label = context.getString(style.titleResId))
-        }
-    }
-
-    fun buildHomeHeroModeOptions(): List<SettingsChoiceOption<HomeHeroMode>> {
-        val labels = context.resources.getStringArray(R.array.home_hero_modes)
-        return HomeHeroMode.entries.mapIndexed { index, value ->
-            SettingsChoiceOption(value = value, label = labels[index])
-        }
-    }
-
-    fun buildHomeHeroBackgroundOptions(): List<SettingsChoiceOption<HomeHeroBackground>> {
-        val labels = context.resources.getStringArray(R.array.home_hero_backgrounds)
-        return HomeHeroBackground.entries.mapIndexed { index, value ->
-            SettingsChoiceOption(value = value, label = labels[index])
-        }
-    }
-
-    fun buildHomeHeroContentLayoutOptions(): List<SettingsChoiceOption<HomeHeroContentLayout>> {
-        val labels = context.resources.getStringArray(R.array.home_hero_content_layouts)
-        return HomeHeroContentLayout.entries.mapIndexed { index, value ->
-            SettingsChoiceOption(value = value, label = labels[index])
         }
     }
 

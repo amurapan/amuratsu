@@ -14,6 +14,7 @@ import kotlinx.coroutines.flow.asFlow
 import kotlinx.coroutines.flow.collectIndexed
 import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.filter
+import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.flowOf
 import kotlinx.coroutines.flow.map
@@ -120,6 +121,7 @@ private val DEFERRED_RESTORE_ORDER = listOf(
     BackupSection.WORK_STATS,
     BackupSection.TRACKS,
     BackupSection.TRACK_LOGS,
+    BackupSection.MARKINGS,
 )
 
 private val MAPPING_SNAPSHOT_SECTIONS = setOf(
@@ -289,6 +291,7 @@ class BackupRepository @Inject constructor(
         anchorIds += database.getHistoryDao().findAllEntriesIncludingDeleted().map { it.mangaId }
         anchorIds += database.getFavouritesDao().findAllEntriesIncludingDeleted().map { it.mangaId }
         database.dumpReadingStatistics().collect { anchorIds += it.mangaId }
+        anchorIds += database.getNovelMarkingDao().observeAll().first().map { it.mangaId }
         if (anchorIds.isEmpty()) {
             return@flow
         }
@@ -509,6 +512,19 @@ class BackupRepository @Inject constructor(
                 BackupSection.AUTH -> output.writeString(
                     section = BackupSection.AUTH,
                     data = dumpAuth(),
+                )
+
+                BackupSection.AMURATSU -> output.writeString(
+                    section = BackupSection.AMURATSU,
+                    data = appContext.dumpForkData(),
+                )
+
+                BackupSection.MARKINGS -> output.writeJsonArray(
+                    section = BackupSection.MARKINGS,
+                    data = flow {
+                        database.getNovelMarkingDao().observeAll().first().forEach { emit(NovelMarkingBackup(it)) }
+                    },
+                    serializer = serializer(),
                 )
             }
             progress?.emit(commonProgress)
@@ -789,6 +805,20 @@ class BackupRepository @Inject constructor(
                     BackupSection.AUTH -> sectionInput.readMap().let {
                         restoreAuth(it)
                         CompositeResult.success()
+                    }
+
+                    BackupSection.AMURATSU -> {
+                        val data = JSONArray(sectionInput.readString()).getJSONObject(0).toString()
+                        appContext.restoreForkData(data, replace = restoreMode == RestoreMode.SNAPSHOT_REPLACE)
+                        CompositeResult.success()
+                    }
+
+                    // Markings are only ever added: the same selection is not duplicated on a second restore.
+                    BackupSection.MARKINGS -> sectionInput.readJsonArray<NovelMarkingBackup>(serializer()).restoreToDb("MARKINGS") {
+                        val dao = getNovelMarkingDao()
+                        if (dao.find(it.mangaId, it.chapterId, it.startOffset, it.endOffset) == null) {
+                            dao.insert(it.toEntity())
+                        }
                     }
 
                     BackupSection.ENTITY_GRAPH_ENTITIES,
@@ -1124,6 +1154,7 @@ class BackupRepository @Inject constructor(
             BackupSection.BOOKMARKS in expanded ||
             BackupSection.TRACKS in expanded ||
             BackupSection.TRACK_LOGS in expanded ||
+            BackupSection.MARKINGS in expanded ||
             BackupSection.WORK_HISTORY in expanded ||
             BackupSection.WORK_FAVOURITES in expanded ||
             BackupSection.WORK_STATS in expanded

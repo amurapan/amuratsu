@@ -2228,6 +2228,16 @@ private fun DetailsScreenContent(
                     )
                 } else CatalogSourceDialog(
                     incomplete = incomplete,
+                    onSearchAll = content?.title?.let { title ->
+                        {
+                            detailsScreenState.setShowReadingSourceDialog(false)
+                            appRouter.openSearch(title, hideEmpty = true)
+                        }
+                    },
+                    onAddSources = {
+                        detailsScreenState.setShowReadingSourceDialog(false)
+                        appRouter.openSourceRepositoryCatalog()
+                    },
                     extraContent = {
                         val origin = viewModel.activeExternalOrigin as? org.skepsun.kototoro.details.ui.model.DetailsOrigin.TrackingItem
                         if (origin != null && origin.url?.contains("/animes/") == true) {

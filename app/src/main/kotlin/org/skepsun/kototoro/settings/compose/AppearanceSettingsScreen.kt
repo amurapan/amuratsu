@@ -32,9 +32,6 @@ import org.skepsun.kototoro.core.prefs.AppFontPreset
 import org.skepsun.kototoro.core.prefs.BackgroundArtworkSource
 import org.skepsun.kototoro.core.prefs.BackgroundStyle
 import org.skepsun.kototoro.core.prefs.ColorScheme
-import org.skepsun.kototoro.core.prefs.HomeHeroBackground
-import org.skepsun.kototoro.core.prefs.HomeHeroContentLayout
-import org.skepsun.kototoro.core.prefs.HomeHeroMode
 import org.skepsun.kototoro.core.prefs.ListToDetailsTransition
 import org.skepsun.kototoro.core.prefs.ListMode
 import org.skepsun.kototoro.core.prefs.InterfaceStyle
@@ -80,9 +77,6 @@ data class AppearanceSettingsUiState(
     val appLocale: String,
     val loadingCircleStyle: AppSettings.LoadingCircleStyle,
     val popupRadius: Int,
-    val homeHeroMode: HomeHeroMode,
-    val homeHeroBackground: HomeHeroBackground,
-    val homeHeroContentLayout: HomeHeroContentLayout,
     val listMode: ListMode,
     val gridSize: Int,
     val railAnimationIntensityPercent: Int,
@@ -160,9 +154,6 @@ data class AppearanceSettingsOptions(
     val appLocales: List<SettingsChoiceOption<String>>,
     val loadingCircleStyles: List<SettingsChoiceOption<AppSettings.LoadingCircleStyle>>,
     val popupRadii: List<SettingsChoiceOption<Int>>,
-    val homeHeroModes: List<SettingsChoiceOption<HomeHeroMode>>,
-    val homeHeroBackgrounds: List<SettingsChoiceOption<HomeHeroBackground>>,
-    val homeHeroContentLayouts: List<SettingsChoiceOption<HomeHeroContentLayout>>,
     val listModes: List<SettingsChoiceOption<ListMode>>,
     val progressIndicatorModes: List<SettingsChoiceOption<ProgressIndicatorMode>>,
     val cardProgressStyles: List<SettingsChoiceOption<CardProgressStyle>>,
@@ -218,9 +209,6 @@ fun AppearanceSettingsScreen(
     onAppLocaleChange: (String) -> Unit,
     onLoadingCircleStyleChange: (AppSettings.LoadingCircleStyle) -> Unit,
     onPopupRadiusChange: (Int) -> Unit,
-    onHomeHeroModeChange: (HomeHeroMode) -> Unit,
-    onHomeHeroBackgroundChange: (HomeHeroBackground) -> Unit,
-    onHomeHeroContentLayoutChange: (HomeHeroContentLayout) -> Unit,
     onListModeChange: (ListMode) -> Unit,
     onGridSizeChange: (Int) -> Unit,
     onRailAnimationIntensityChange: (Int) -> Unit,
@@ -818,43 +806,6 @@ fun AppearanceSettingsScreen(
         }
 
         if (page == AppearanceSettingsPage.HOME) {
-        item(key = "main_home_display_${state.homeHeroMode}") {
-            SettingsPreferenceGroup(
-                title = stringResource(R.string.appearance_group_home_display),
-            ) {
-                item {
-                    SettingsChoicePreference(
-                        title = stringResource(R.string.pref_home_hero_mode),
-                        iconRes = R.drawable.ic_home_filled,
-                        value = state.homeHeroMode,
-                        options = options.homeHeroModes,
-                        summary = stringResource(R.string.pref_home_hero_mode_summary),
-                        onValueChange = onHomeHeroModeChange,
-                    )
-                }
-                if (state.homeHeroMode == HomeHeroMode.FIXED) {
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.pref_home_hero_background),
-                            iconRes = R.drawable.ic_images,
-                            value = state.homeHeroBackground,
-                            options = options.homeHeroBackgrounds,
-                            onValueChange = onHomeHeroBackgroundChange,
-                        )
-                    }
-                    item {
-                        SettingsChoicePreference(
-                            title = stringResource(R.string.pref_home_hero_content_layout),
-                            iconRes = R.drawable.ic_list_detailed,
-                            value = state.homeHeroContentLayout,
-                            options = options.homeHeroContentLayouts,
-                            onValueChange = onHomeHeroContentLayoutChange,
-                        )
-                    }
-                }
-            }
-        }
-
         item(key = "main_content") {
             SettingsPreferenceGroup(
                 title = stringResource(R.string.appearance_group_main_content),
@@ -887,7 +838,7 @@ fun AppearanceSettingsScreen(
         if (page == AppearanceSettingsPage.INTERFACE) {
         if (state.backgroundStyle.usesArtworkBackdrop) {
             item(key = "appearance_background_tuning") {
-                SettingsPreferenceGroup(title = stringResource(R.string.appearance_background_tuning)) {
+                SettingsCollapsiblePreferenceGroup(title = stringResource(R.string.appearance_background_tuning)) {
                     item {
                         SettingsSliderPreference(
                             title = stringResource(R.string.background_artwork_opacity),
@@ -942,7 +893,7 @@ fun AppearanceSettingsScreen(
         }
 
         item(key = "appearance_interface_components") {
-            SettingsPreferenceGroup(
+            SettingsCollapsiblePreferenceGroup(
                 title = stringResource(R.string.appearance_group_interface_components),
             ) {
                 item {
@@ -955,7 +906,7 @@ fun AppearanceSettingsScreen(
                         onValueChange = onPresentationModeChange,
                     )
                 }
-                item {
+                item("tablet_ui_mode") {
                     SettingsChoicePreference(
                         title = stringResource(R.string.tablet_ui_mode),
                         iconRes = R.drawable.ic_aspect_ratio,
@@ -982,7 +933,7 @@ fun AppearanceSettingsScreen(
                         onCheckedChange = onTabletNavLabelsVisibleChange,
                     )
                 }
-                item {
+                item("loading_circle_style") {
                     SettingsChoicePreference(
                         title = stringResource(R.string.pref_loading_circle_style),
                         iconRes = R.drawable.ic_timer_run,
@@ -992,7 +943,7 @@ fun AppearanceSettingsScreen(
                         onValueChange = onLoadingCircleStyleChange,
                     )
                 }
-                item {
+                item("popup_radius") {
                     SettingsChoicePreference(
                         title = stringResource(R.string.pref_popup_radius),
                         iconRes = R.drawable.ic_aspect_ratio,

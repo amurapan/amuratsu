@@ -70,7 +70,10 @@ class CloudstreamExtensionInstallTest {
             every { classLoader } returns CloudstreamExtensionInstallTest::class.java.classLoader!!
             every { getSharedPreferences("cloudstream_plugin_versions", Context.MODE_PRIVATE) } returns preferences
         }
-        val settings = mockk<AppSettings> { every { gitHubMirrorId } returns GitHubMirrorCatalog.NATIVE.id }
+        val settings = mockk<AppSettings> {
+            every { gitHubMirrorId } returns GitHubMirrorCatalog.NATIVE.id
+            every { requireExternalCodeConsent() } returns Unit
+        }
         val mirrors = mockk<GitHubMirrorCatalogRepository> {
             every { entry(any()) } returns GitHubMirrorCatalog.NATIVE
             every { entries } returns MutableStateFlow(listOf(GitHubMirrorCatalog.NATIVE))

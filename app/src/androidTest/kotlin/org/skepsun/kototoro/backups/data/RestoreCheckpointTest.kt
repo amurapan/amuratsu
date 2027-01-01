@@ -158,13 +158,21 @@ class RestoreCheckpointTest {
 		val byEntryName = replacements.mapKeys { it.key.entryName }
 		ZipOutputStream(out.outputStream()).use { zos ->
 			ZipInputStream(backup.inputStream()).use { zis ->
+				val present = HashSet<String>()
 				var entry = zis.nextEntry
 				while (entry != null) {
 					val bytes = zis.readBytes()
+					present += entry.name
 					zos.putNextEntry(ZipEntry(entry.name))
 					zos.write(byEntryName[entry.name]?.toByteArray() ?: bytes)
 					zos.closeEntry()
 					entry = zis.nextEntry
+				}
+				// Legacy sections are no longer exported, so an old archive has to be given them.
+				byEntryName.filterKeys { it !in present }.forEach { (name, content) ->
+					zos.putNextEntry(ZipEntry(name))
+					zos.write(content.toByteArray())
+					zos.closeEntry()
 				}
 			}
 		}

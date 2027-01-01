@@ -32,9 +32,12 @@ and **Material You** design.
 
 | Platform | Release | Package |
 | :--- | :--- | :--- |
-| Android 8.0+ | [0.1.8-alpha.5](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.5) | ARM64 APK for most phones or the Universal APK for other supported devices |
+| Android 8.0+ | [0.1.8-alpha.6](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.6) | ARM64 APK for most phones or the Universal APK for other supported devices |
 | Windows x64 | [0.1.8-alpha.2](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.2) | MSI installer or portable ZIP. Extract the ZIP before opening Amuratsu. |
 | Linux x64 | [0.1.8-alpha.2](https://github.com/amurapan/amuratsu/releases/tag/v0.1.8-alpha.2) | DEB package, tested on Ubuntu 24.04. Install it with `sudo apt install ./Amuratsu-0.1.8-alpha.2-linux-x64.deb` to fetch the video player dependency. |
+
+Android is the platform under active development. The Windows and Linux alpha builds are paused at
+0.1.8-alpha.2 and do not include later changes.
 
 Android users can also [add the Amuratsu repository to F-Droid](https://fdroid.link/#https://amurapan.github.io/amuratsu/fdroid/repo?fingerprint=E5E8E6F14660E99D1814D2FFE07BBB7B3612E951C2A2C05C9FE9DFF503E8D531) or [scan its QR code](https://amurapan.github.io/amuratsu/fdroid/repo/index.png). This developer-run repository distributes the same signed universal APK as GitHub Releases.
 
@@ -68,6 +71,9 @@ The local Android preview targets **ARM64**. The public Android APK uses Amurats
 To move from an older test build, export
 a backup in **Settings → Backup and restore**, then restore it in the public app. Reimport local files
 separately. A matching EPUB keeps its saved position when reimported with its original filename.
+Create that backup with 0.1.8-alpha.6 or later: earlier versions leave out the reading queue, reading notes,
+smart shelves, glossaries, saved searches, video positions and book quotes. Release watches are not part of a
+backup and have to be set again.
 Android updates are available through **About → Updates**. All public packages are available from [GitHub Releases](https://github.com/amurapan/amuratsu/releases).
 
 ## Roadmap

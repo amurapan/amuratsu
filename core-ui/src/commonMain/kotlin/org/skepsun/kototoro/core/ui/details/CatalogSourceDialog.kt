@@ -36,6 +36,8 @@ fun CatalogSourceDialog(
     onCoverage: (() -> Unit)? = null,
     incomplete: Boolean = false,
     extraContent: (@Composable () -> Unit)? = null,
+    onSearchAll: (() -> Unit)? = null,
+    onAddSources: (() -> Unit)? = null,
 ) {
     AlertDialog(
         onDismissRequest = onDismiss,
@@ -50,6 +52,9 @@ fun CatalogSourceDialog(
                         hasSources -> "popular_catalog_sources_empty"
                         else -> "popular_catalog_no_sources"
                     }))
+                    // Nothing to pick from: retrying is not the only way forward.
+                    onSearchAll?.let { TextButton(onClick = it) { Text(uiString("search_everywhere")) } }
+                    onAddSources?.let { TextButton(onClick = it) { Text(uiString("manage_sources")) } }
                 }
                 if (options.isNotEmpty() && onCoverage != null) {
                     TextButton(onClick = onCoverage) { Text(uiString("catalog_compare_editions")) }
